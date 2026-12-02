@@ -217,7 +217,35 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="12dp"
-                    android:layout_weight="3"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+
+                        android:text="UNIVERSITY"
+                        android:textSize="11sp"/>
+
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/Widget.DormMate.ValueCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <TextView
+                            android:id="@+id/universityTv"
+                            style="@style/ReadProfileValueText"
+                            android:drawablePadding="10dp"
+                            android:drawableTint="#6B6B6B"
+                            tools:text="De La Salle University" />
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:orientation="vertical">
 
                     <TextView
@@ -242,33 +270,7 @@
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="2.4"
-                    android:orientation="vertical">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
-
-                        android:text="YEAR LEVEL"
-                        android:textSize="11sp"/>
-
-                    <com.google.android.material.card.MaterialCardView
-                        style="@style/Widget.DormMate.ValueCard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content">
-
-                        <TextView
-                            android:id="@+id/yearTv"
-                            style="@style/ReadProfileValueText"
-                            android:drawablePadding="10dp"
-                            android:drawableTint="#6B6B6B"
-                            tools:text="2nd year" />
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
             </LinearLayout>
 
             <!-- ===== Housing preferences ===== -->
@@ -516,7 +518,7 @@
                     android:textColor="@color/orange"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    tools:text="18–24" />
+                    tools:text="18–30" />
             </RelativeLayout>
 
             <com.google.android.material.slider.RangeSlider
@@ -527,7 +529,7 @@
                 android:focusable="false"
                 android:stepSize="1"
                 android:valueFrom="18"
-                android:valueTo="24"
+                android:valueTo="30"
                 app:thumbColor="@color/white"
                 app:thumbHeight="22dp"
                 app:thumbStrokeColor="@color/orange"

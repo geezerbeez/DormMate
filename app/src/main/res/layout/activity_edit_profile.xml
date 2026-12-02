@@ -249,12 +249,48 @@
                 android:layout_marginTop="8dp"
                 android:orientation="horizontal">
 
-                <!-- Course -->
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="12dp"
-                    android:layout_weight="3"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+
+                        android:text="UNIVERSITY"
+                        android:textSize="11sp"/>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/universityLayout"
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:boxBackgroundColor="@color/white"
+                        app:boxCornerRadiusBottomEnd="12dp"
+                        app:boxCornerRadiusBottomStart="12dp"
+                        app:boxCornerRadiusTopEnd="12dp"
+                        app:boxCornerRadiusTopStart="12dp"
+                        app:boxStrokeColor="#E8E2D9">
+
+                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                            android:id="@+id/universityDropdown"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="none"
+                            android:textSize="14sp"
+                            android:hint="University"/>
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+
+                <!-- Course -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:orientation="vertical">
 
                     <TextView
@@ -287,42 +323,6 @@
                     </com.google.android.material.textfield.TextInputLayout>
                 </LinearLayout>
 
-                <!-- Year level -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="2.4"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
-
-                        android:text="YEAR LEVEL"
-                        android:textSize="11sp"/>
-
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/yearLayout"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        app:boxBackgroundColor="@color/white"
-                        app:boxCornerRadiusBottomEnd="12dp"
-                        app:boxCornerRadiusBottomStart="12dp"
-                        app:boxCornerRadiusTopEnd="12dp"
-                        app:boxCornerRadiusTopStart="12dp"
-                        app:boxStrokeColor="#E8E2D9">
-
-                        <com.google.android.material.textfield.MaterialAutoCompleteTextView
-                            android:id="@+id/yearDropdown"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="none"
-                            android:textSize="14sp"
-                            android:hint="Year Level"/>
-                    </com.google.android.material.textfield.TextInputLayout>
-                </LinearLayout>
             </LinearLayout>
 
             <!-- Housing preferences -->
@@ -624,7 +624,7 @@
                     android:textColor="@color/orange"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    tools:text="18–24" />
+                    tools:text="18–30" />
             </RelativeLayout>
 
             <com.google.android.material.slider.RangeSlider
@@ -633,7 +633,7 @@
                 android:layout_height="wrap_content"
                 android:stepSize="1"
                 android:valueFrom="18"
-                android:valueTo="24"
+                android:valueTo="30"
                 app:thumbColor="@color/white"
                 app:thumbHeight="22dp"
                 app:thumbStrokeColor="@color/orange"

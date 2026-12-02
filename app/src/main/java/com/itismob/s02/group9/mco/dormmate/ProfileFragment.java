@@ -38,7 +38,7 @@ public class ProfileFragment extends Fragment {
         ((TextView) root.findViewById(R.id.genderTv)).setText("Woman");
         ((TextView) root.findViewById(R.id.ageTv)).setText("20");
         ((TextView) root.findViewById(R.id.courseTv)).setText("BA Communication");
-        ((TextView) root.findViewById(R.id.yearTv)).setText("2nd year");
+        ((TextView) root.findViewById(R.id.universityTv)).setText("De La Salle University");
 
         ((TextView) root.findViewById(R.id.budgetRangeTv)).setText("₱6,000–₱10,000");
         ((RangeSlider) root.findViewById(R.id.budgetSlider)).setValues(6000f, 10000f);
@@ -51,8 +51,8 @@ public class ProfileFragment extends Fragment {
         root.findViewById(R.id.quietWeekdaysChip).setVisibility(View.VISIBLE);
 
         ((TextView) root.findViewById(R.id.roommateGenderTv)).setText("Any gender");
-        ((TextView) root.findViewById(R.id.roommateAgeTv)).setText("18–24");
-        ((RangeSlider) root.findViewById(R.id.roommateAgeSlider)).setValues(18f, 24f);
+        ((TextView) root.findViewById(R.id.roommateAgeTv)).setText("18–30");
+        ((RangeSlider) root.findViewById(R.id.roommateAgeSlider)).setValues(18f, 30f);
 
         ((TextView) root.findViewById(R.id.additionalInfoTv)).setText(
                 "I value clear communication, shared chores, and a calm home for studying.");

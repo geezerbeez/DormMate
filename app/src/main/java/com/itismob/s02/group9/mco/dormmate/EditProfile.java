@@ -41,7 +41,8 @@ public class EditProfile extends AppCompatActivity {
     private static final String[] GENDERS = {"Woman", "Man", "Non-binary", "Prefer not to say"};
     private static final String[] COURSES = {"BA Communication", "BS Computer Science",
             "BS Business Administration", "BS Psychology"};
-    private static final String[] YEAR_LEVELS = {"1st year", "2nd year", "3rd year", "4th year", "Graduate"};
+    private static final String[] UNIVERSITIES = {"De La Salle University - Manila", "Ateneo de Manila", "UP Diliman", "University of St. Thomas", "Mapúa University", "Far Eastern University",
+                                                    "Adamson University", "University of the East", "National University", "Polytechnic University of the Philippines", "Other"};
     private static final String[] AREAS = {
             "Katipunan · UP Diliman · Teacher's Village",
             "Taft · Malate · Vito Cruz",
@@ -86,7 +87,7 @@ public class EditProfile extends AppCompatActivity {
         bindViews();
         setupDropdown(genderLayout, genderDropdown, GENDERS);
         setupDropdown(courseLayout, courseDropdown, COURSES);
-        setupDropdown(yearLayout, yearDropdown, YEAR_LEVELS);
+        setupDropdown(yearLayout, yearDropdown, UNIVERSITIES);
         setupDropdown(areaLayout, areaDropdown, AREAS);
         setupDropdown(drinkingLayout, drinkingDropdown, HABIT_OPTIONS);
         setupDropdown(smokingLayout, smokingDropdown, HABIT_OPTIONS);
@@ -108,7 +109,7 @@ public class EditProfile extends AppCompatActivity {
         genderLayout = findViewById(R.id.genderLayout);
         ageLayout = findViewById(R.id.ageLayout);
         courseLayout = findViewById(R.id.courseLayout);
-        yearLayout = findViewById(R.id.yearLayout);
+        yearLayout = findViewById(R.id.universityLayout);
         areaLayout = findViewById(R.id.areaLayout);
         drinkingLayout = findViewById(R.id.drinkingLayout);
         smokingLayout = findViewById(R.id.smokingLayout);
@@ -116,7 +117,7 @@ public class EditProfile extends AppCompatActivity {
 
         genderDropdown = findViewById(R.id.genderDropdown);
         courseDropdown = findViewById(R.id.courseDropdown);
-        yearDropdown = findViewById(R.id.yearDropdown);
+        yearDropdown = findViewById(R.id.universityDropdown);
         areaDropdown = findViewById(R.id.areaDropdown);
         drinkingDropdown = findViewById(R.id.drinkingDropdown);
         smokingDropdown = findViewById(R.id.smokingDropdown);
