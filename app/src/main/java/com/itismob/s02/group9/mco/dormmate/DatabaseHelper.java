@@ -12,14 +12,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String TABLE_STUDENT_PROFILES = "student_profiles";
     public static final String TABLE_INTERESTS = "interests";
     public static final String TABLE_STUDENT_INTERESTS = "student_interests";
-    public static final String TABLE_ROOMMATE_DECISIONS = "roommate_decision";
+    public static final String TABLE_ROOMMATE_DECISIONS = "roommate_decisions";
     public static final String TABLE_CONVERSATIONS = "conversations";
     public static final String TABLE_MESSAGES = "messages";
     public static final String TABLE_DORM_LISTINGS = "dorms_listings";
     public static final String TABLE_DORM_PHOTOS = "dorm_photos";
     public static final String TABLE_DORM_AMENITIES = "dorm_amenities";
     public static final String TABLE_DORM_RULES = "dorm_rules";
-    public static final String TABLE_ROOMMATE_MATCHES = "roommate_matches";
+    public static final String VIEW_ROOMMATE_MATCHES = "roommate_matches";
 
     public static final String TABLE_SAVED_DORMS = "saved_dorms";
     public static final String TABLE_DORM_INQUIRIES = "dorm_inquiries";
@@ -233,14 +233,23 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     //FOR MATCHING ROOMMATES
     private static final String SQL_CREATE_ROOMMATE_MATCHES =
-            "CREATE VIEW roommate_matches AS " +
+            "CREATE VIEW " + VIEW_ROOMMATE_MATCHES + " AS " +
                     "SELECT a.student_id AS user_one_id, a.target_id AS user_two_id, " +
                     "MAX(a.decided_at, b.decided_at) AS matched_at " +
-                    "FROM roommate_decisions a JOIN roommate_decisions b " +
+                    "FROM " + TABLE_ROOMMATE_DECISIONS + " a JOIN " + TABLE_ROOMMATE_DECISIONS + " b " +
                     "ON a.student_id = b.target_id AND a.target_id = b.student_id " +
                     "WHERE a.student_id < a.target_id AND a.decision = 'LIKE' AND b.decision = 'LIKE';";
 
-    public DatabaseHelper(Context ctx) {
+    //Used by every DAO for a shared helper
+    private static DatabaseHelper instance;
+
+    public static synchronized DatabaseHelper getInstance(Context context) {
+        if (instance == null) {
+            instance = new DatabaseHelper(context.getApplicationContext());
+        }
+        return instance;
+    }
+    private DatabaseHelper(Context ctx) {
         super(ctx, DB_NAME, null, DB_VERSION);
     }
 
