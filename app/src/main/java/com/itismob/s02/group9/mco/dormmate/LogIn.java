@@ -9,8 +9,10 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.database.Cursor;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
@@ -38,10 +40,10 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.FirebaseNetworkException;
-import com.google.firebase.auth.AdditionalUserInfo;
 import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FacebookAuthProvider;
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseAuthUserCollisionException;
@@ -52,12 +54,13 @@ import java.util.Arrays;
 public class LogIn extends AppCompatActivity {
 
     private static final String TAG = "LogIn";
+    private UsersDao usersDao;
 
     private FirebaseAuth mAuth;
     private CallbackManager callbackManager;
 
     private EditText loginEmailEtv, loginPasswordEtv;
-    private TextView forgotPasswordTv, createAccTv;
+    private TextView forgotPasswordTv;
     private Button loginBtn, loginGoogleBtn, loginFacebookBtn;
     private TextInputLayout loginEmailTil, loginPasswordTil;
 
@@ -73,13 +76,14 @@ public class LogIn extends AppCompatActivity {
         });
 
         mAuth = FirebaseAuth.getInstance();
+        usersDao = new UsersDao(this);
 
         loginEmailEtv = findViewById(R.id.loginEmailEtv);
         loginEmailTil = findViewById(R.id.loginEmailTil);
         loginPasswordEtv = findViewById(R.id.loginPasswordEtv);
         loginPasswordTil = findViewById(R.id.loginPasswordTil);
         forgotPasswordTv = findViewById(R.id.forgotPasswordTv);
-        createAccTv = findViewById(R.id.createAccTv);
+        TextView createAccTv = findViewById(R.id.createAccTv);
         loginBtn = findViewById(R.id.loginBtn);
         loginGoogleBtn = findViewById(R.id.loginGoogleBtn);
         loginFacebookBtn = findViewById(R.id.loginFacebookBtn);
@@ -97,17 +101,7 @@ public class LogIn extends AppCompatActivity {
             if (hasFocus) loginPasswordTil.setError(null);
         });
 
-        // TODO: once accounts have a role (student / dorm owner) from Firebase, route by role
-        // after login instead of using this shortcut.
-        findViewById(R.id.dormOwnerTv).setOnClickListener(v ->
-                startActivity(new Intent(LogIn.this, LandlordDashboardActivity.class)));
-
-        createAccTv.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(LogIn.this, SignUp.class));
-            }
-        });
+        createAccTv.setOnClickListener(v -> startActivity(new Intent(LogIn.this, SignUp.class)));
     }
 
     // Email + password
@@ -143,7 +137,7 @@ public class LogIn extends AppCompatActivity {
                 .addOnCompleteListener(this, task -> {
                     setLoading(false);
                     if (task.isSuccessful()) {
-                        goToPages();
+                        checkLocalUser();
                         return;
                     }
                     Exception e = task.getException();
@@ -227,7 +221,7 @@ public class LogIn extends AppCompatActivity {
                 request,
                 null,
                 ContextCompat.getMainExecutor(this),
-                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                new CredentialManagerCallback<>() {
 
                     @Override
                     public void onResult(GetCredentialResponse result) {
@@ -235,7 +229,7 @@ public class LogIn extends AppCompatActivity {
                     }
 
                     @Override
-                    public void onError(GetCredentialException e) {
+                    public void onError(@NonNull GetCredentialException e) {
                         setLoading(false);
                         Log.w(TAG, "Google sign-in failed", e);
 
@@ -258,7 +252,7 @@ public class LogIn extends AppCompatActivity {
         if (credential instanceof CustomCredential
                 && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(credential.getType())) {
             GoogleIdTokenCredential googleCredential =
-                    GoogleIdTokenCredential.createFrom(((CustomCredential) credential).getData());
+                    GoogleIdTokenCredential.createFrom(credential.getData());
             firebaseSignIn(GoogleAuthProvider.getCredential(googleCredential.getIdToken(), null));
         } else {
             setLoading(false);
@@ -272,7 +266,7 @@ public class LogIn extends AppCompatActivity {
         callbackManager = CallbackManager.Factory.create();
 
         LoginManager.getInstance().registerCallback(callbackManager,
-                new FacebookCallback<LoginResult>() {
+                new FacebookCallback<>() {
                     @Override
                     public void onSuccess(LoginResult loginResult) {
                         firebaseSignIn(FacebookAuthProvider.getCredential(
@@ -285,7 +279,7 @@ public class LogIn extends AppCompatActivity {
                     }
 
                     @Override
-                    public void onError(FacebookException error) {
+                    public void onError(@NonNull FacebookException error) {
                         setLoading(false);
                         Log.w(TAG, "Facebook login failed", error);
                         toast("Facebook sign-in failed. Please try again.");
@@ -304,15 +298,89 @@ public class LogIn extends AppCompatActivity {
         mAuth.signInWithCredential(credential).addOnCompleteListener(this, task -> {
             setLoading(false);
             if (task.isSuccessful()) {
-                AdditionalUserInfo info = task.getResult().getAdditionalUserInfo();
-                boolean isNewUser = info != null && info.isNewUser();
-                // TODO: if isNewUser, create their profile in the database
-                // (name, photo, etc. from mAuth.getCurrentUser()) before or after going to Pages.
-                goToPages();
+                checkLocalUser();
             } else {
                 showAuthError(task.getException());
             }
         });
+    }
+
+    private void checkLocalUser() {
+
+        FirebaseUser firebaseUser = mAuth.getCurrentUser();
+
+        if (firebaseUser == null) {
+            toast("Authentication session not found.");
+            mAuth.signOut();
+            return;
+        }
+
+        String firebaseUid = firebaseUser.getUid();
+
+        try (Cursor cursor = usersDao.findByFirebaseUid(firebaseUid)) {
+
+            if (!cursor.moveToFirst()) {
+                toast("No local account found. Please contact support or register first.");
+                mAuth.signOut();
+                return;
+            }
+
+            long userId = cursor.getLong(
+                    cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ID)
+            );
+
+            String role = cursor.getString(
+                    cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ROLE)
+            );
+
+            Intent intent;
+
+            if ("STUDENT".equals(role)) {
+
+                StudentDao studentDao = new StudentDao(this);
+
+                try (Cursor profileCursor = studentDao.findByFirebaseUid(firebaseUid)) {
+                    if (!profileCursor.moveToFirst()) {
+                        toast("Student profile not found.");
+                        mAuth.signOut();
+                        return;
+                    }
+                }
+
+                intent = new Intent(this, Pages.class);
+
+            } else if ("LANDLORD".equals(role)) {
+
+                intent = new Intent(
+                        this,
+                        LandlordDashboardActivity.class
+                );
+
+            } else {
+
+                toast("Invalid account role.");
+                mAuth.signOut();
+                return;
+            }
+
+            // Pass local account information to the next activity.
+            intent.putExtra("USER_ID", userId);
+            intent.putExtra("FIREBASE_UID", firebaseUid);
+
+            intent.addFlags(
+                    Intent.FLAG_ACTIVITY_CLEAR_TASK |
+                            Intent.FLAG_ACTIVITY_NEW_TASK
+            );
+
+            startActivity(intent);
+            finish();
+
+        } catch (Exception e) {
+
+            Log.e(TAG, "Failed to retrieve local user", e);
+            toast("Unable to retrieve your account information.");
+
+        }
     }
 
     private void showAuthError(Exception e) {
@@ -324,13 +392,6 @@ public class LogIn extends AppCompatActivity {
         } else {
             toast("Sign-in failed. Please try again.");
         }
-    }
-
-    private void goToPages() {
-        Intent intent = new Intent(LogIn.this, Pages.class);
-        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(intent);
-        finish();
     }
 
     private void setLoading(boolean loading) {
