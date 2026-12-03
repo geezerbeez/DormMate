@@ -2,7 +2,6 @@ package com.itismob.s02.group9.mco.dormmate;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
@@ -23,7 +22,7 @@ import androidx.recyclerview.widget.RecyclerView;
 public class ChatActivity extends AppCompatActivity {
     public static final String EXTRA_CONVERSATION_ID = "conversation_id";
 
-    private MessageStore store;
+    private ChatStore store;
     private String conversationId;
     private ChatAdapter adapter;
     private RecyclerView rvMessages;
@@ -44,7 +43,7 @@ public class ChatActivity extends AppCompatActivity {
             return insets;
         });
 
-        store = MessageStore.get();
+        store = ChatStore.get(this);
         conversationId = getIntent().getStringExtra(EXTRA_CONVERSATION_ID);
         Conversation conversation = conversationId == null ? null : store.getConversation(conversationId);
         if (conversation == null) {
@@ -54,9 +53,7 @@ public class ChatActivity extends AppCompatActivity {
         store.markRead(conversationId);
 
         ((TextView) findViewById(R.id.tvChatName)).setText(conversation.getName());
-        TextView avatar = findViewById(R.id.tvChatAvatar);
-        avatar.setText(conversation.getInitial());
-        avatar.setBackgroundTintList(ColorStateList.valueOf(conversation.getAvatarColor()));
+        ChatAvatarLoader.bind(findViewById(R.id.tvChatAvatar), conversation);
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
 
         findViewById(R.id.btnCall).setOnClickListener(v -> dial(conversation));
