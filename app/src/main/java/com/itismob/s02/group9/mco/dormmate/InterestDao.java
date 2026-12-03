@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class InterestDao {
@@ -61,5 +62,23 @@ public class InterestDao {
         } finally {
             db.endTransaction();
         }
+    }
+    public ArrayList<Interest> loadSignupCatalog() {
+        ArrayList<Interest> interests = new ArrayList<>();
+
+        try (Cursor cursor = listAll()) {
+            int idColumn = cursor.getColumnIndexOrThrow(DatabaseHelper.COL_ID);
+            int nameColumn = cursor.getColumnIndexOrThrow(DatabaseHelper.COL_NAME);
+            int categoryColumn = cursor.getColumnIndexOrThrow(DatabaseHelper.COL_CATEGORY_NAME);
+
+            while (cursor.moveToNext()) {
+                interests.add(new Interest(
+                        cursor.getLong(idColumn),
+                        cursor.getString(nameColumn),
+                        cursor.getString(categoryColumn)));
+            }
+        }
+
+        return interests;
     }
 }

@@ -82,6 +82,7 @@ public class SignUpEmail extends AppCompatActivity {
                         imgbtnEmail.setEnabled(true);
                         if (task.isSuccessful()) {
                             Intent intent = new Intent(SignUpEmail.this, SignUp3.class);
+                            intent.putExtras(getIntent());
                             startActivity(intent);
                         }
                         else{

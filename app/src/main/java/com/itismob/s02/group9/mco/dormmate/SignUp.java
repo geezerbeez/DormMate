@@ -14,7 +14,9 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Locale;
 import java.util.TimeZone;
 
 public class SignUp extends AppCompatActivity {
@@ -90,7 +92,13 @@ public class SignUp extends AppCompatActivity {
                 return;
             }
 
+            SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            format.setTimeZone(manila);
+
             Intent intent = new Intent(SignUp.this, SignUpEmail.class);
+            intent.putExtra(DatabaseHelper.COL_FIRST_NAME, firstName);
+            intent.putExtra(DatabaseHelper.COL_LAST_NAME, lastName);
+            intent.putExtra(DatabaseHelper.COL_BIRTH_DATE, format.format(birthDate.getTime()));
             startActivity(intent);
 
         });
