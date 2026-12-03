@@ -7,26 +7,23 @@ import android.database.sqlite.SQLiteDatabase;
 
 public class StudentDao {
     private final DatabaseHelper helper;
-    private final UsersDao users;
-
-    public StudentDao(Context ctx) {
-        this(new DatabaseHelper(ctx));
+    public StudentDao(Context context) {
+        helper = DatabaseHelper.getInstance(context);
     }
 
-    public StudentDao(DatabaseHelper helper) {
-        this.helper = helper;
-        this.users = new UsersDao(helper);
-    }
-
+    // Creates the user row and the profile row together.
     public long insertStudent(ContentValues user, ContentValues profile) {
         SQLiteDatabase db = helper.getWritableDatabase();
         db.beginTransaction();
         try {
-            long userId = users.insertWithRole(user, "STUDENT");
+            ContentValues userValues = new ContentValues(user);
+            userValues.put(DatabaseHelper.COL_ROLE, "STUDENT");
+            long userId = db.insertOrThrow(DatabaseHelper.TABLE_USERS, null, userValues);
 
-            ContentValues studentProfile = new ContentValues(profile);
-            studentProfile.put(DatabaseHelper.COL_USER_ID, userId);
-            db.insertOrThrow(DatabaseHelper.TABLE_STUDENT_PROFILES, null, studentProfile);
+            ContentValues profileValues = new ContentValues(profile);
+            profileValues.put(DatabaseHelper.COL_USER_ID, userId);
+            db.insertOrThrow(DatabaseHelper.TABLE_STUDENT_PROFILES, null, profileValues);
+
             db.setTransactionSuccessful();
             return userId;
         } finally {
@@ -34,70 +31,30 @@ public class StudentDao {
         }
     }
 
+    // User columns + profile columns in one row (used after login).
     public Cursor findByFirebaseUid(String firebaseUid) {
         SQLiteDatabase db = helper.getReadableDatabase();
-        return db.rawQuery(
-                "SELECT u.*, p.* FROM " + DatabaseHelper.TABLE_USERS + " u JOIN " + DatabaseHelper.TABLE_STUDENT_PROFILES
-                        + " p ON p.user_id = u.id WHERE u.firebase_uid = ?",
-                new String[]{firebaseUid});
+        String sql = "SELECT u.*, p.* "
+                + "FROM users u "
+                + "JOIN student_profiles p ON p.user_id = u.id "
+                + "WHERE u.firebase_uid = ?";
+        return db.rawQuery(sql, new String[]{firebaseUid});
     }
 
-    public Cursor findProfile(long userId) {
+    // Same as above
+    public Cursor findById(long userId) {
         SQLiteDatabase db = helper.getReadableDatabase();
-        return db.query(DatabaseHelper.TABLE_STUDENT_PROFILES, null,
-                DatabaseHelper.COL_USER_ID + " = ?", new String[]{String.valueOf(userId)}, null, null, null);
+        String sql = "SELECT u.*, p.* "
+                + "FROM users u "
+                + "JOIN student_profiles p ON p.user_id = u.id "
+                + "WHERE u.id = ?";
+        return db.rawQuery(sql, new String[]{String.valueOf(userId)});
     }
 
     public int updateProfile(long userId, ContentValues changes) {
         SQLiteDatabase db = helper.getWritableDatabase();
         return db.update(DatabaseHelper.TABLE_STUDENT_PROFILES, changes,
-                DatabaseHelper.COL_USER_ID + " = ?", new String[]{String.valueOf(userId)});
+                "user_id = ?", new String[]{String.valueOf(userId)});
     }
 
-    public int updateAccount(long userId, ContentValues changes) {
-        SQLiteDatabase db = helper.getWritableDatabase();
-        return db.update(DatabaseHelper.TABLE_USERS, changes,
-                DatabaseHelper.COL_ID + " = ? AND " + DatabaseHelper.COL_ROLE + " = 'STUDENT'", new String[]{String.valueOf(userId)});
-    }
-
-    public long insertInterest(String category, String name) {
-        ContentValues values = new ContentValues();
-        values.put(DatabaseHelper.COL_CATEGORY_NAME, category);
-        values.put(DatabaseHelper.COL_NAME, name);
-        SQLiteDatabase db = helper.getWritableDatabase();
-        return db.insertOrThrow(DatabaseHelper.TABLE_INTERESTS, null, values);
-    }
-
-    public Cursor listInterests() {
-        SQLiteDatabase db = helper.getReadableDatabase();
-        return db.query(DatabaseHelper.TABLE_INTERESTS, null, null, null, null,
-                null, DatabaseHelper.COL_CATEGORY_NAME + ", " + DatabaseHelper.COL_NAME);
-    }
-
-    public Cursor listStudentInterests(long studentId) {
-        SQLiteDatabase db = helper.getReadableDatabase();
-        return db.rawQuery(
-                "SELECT i.* FROM " + DatabaseHelper.TABLE_INTERESTS + " i JOIN " + DatabaseHelper.TABLE_STUDENT_INTERESTS
-                        + " si ON si.interest_id = i.id WHERE si.student_id = ?"
-                        + " ORDER BY i.category_name, i.name",
-                new String[]{String.valueOf(studentId)});
-    }
-
-    public void replaceStudentInterests(long studentId, Iterable<Long> interestIds) {
-        SQLiteDatabase db = helper.getWritableDatabase();
-        db.beginTransaction();
-        try {
-            db.delete(DatabaseHelper.TABLE_STUDENT_INTERESTS, DatabaseHelper.COL_STUDENT_ID + " = ?",
-                    new String[]{String.valueOf(studentId)});
-            for (Long interestId : interestIds) {
-                ContentValues values = new ContentValues();
-                values.put(DatabaseHelper.COL_STUDENT_ID, studentId);
-                values.put(DatabaseHelper.COL_INTEREST_ID, interestId);
-                db.insertOrThrow(DatabaseHelper.TABLE_STUDENT_INTERESTS, null, values);
-            }
-            db.setTransactionSuccessful();
-        } finally {
-            db.endTransaction();
-        }
-    }
 }
