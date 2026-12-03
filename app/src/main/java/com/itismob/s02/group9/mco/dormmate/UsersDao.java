@@ -9,41 +9,42 @@ public class UsersDao {
 
     private final DatabaseHelper helper;
 
-    public UsersDao(Context ctx){
-        this.helper = new DatabaseHelper(ctx);
-    }
-
-    public UsersDao(DatabaseHelper helper) {
-        this.helper = helper;
+    public UsersDao(Context context) {
+        helper = DatabaseHelper.getInstance(context);
     }
 
     public Cursor findById(long userId) {
         SQLiteDatabase db = helper.getReadableDatabase();
-        return db.query(DatabaseHelper.TABLE_USERS, null, DatabaseHelper.COL_ID + " = ?",
-                new String[]{String.valueOf(userId)}, null, null, null);
+        return db.query(DatabaseHelper.TABLE_USERS, null,
+                "id = ?", new String[]{String.valueOf(userId)},
+                null, null, null);
     }
 
     public Cursor findByFirebaseUid(String firebaseUid) {
         SQLiteDatabase db = helper.getReadableDatabase();
-        return db.query(DatabaseHelper.TABLE_USERS, null, DatabaseHelper.COL_FIREBASE_UID + " = ?",
-                new String[]{firebaseUid}, null, null, null);
+        return db.query(DatabaseHelper.TABLE_USERS, null,
+                "firebase_uid = ?", new String[]{firebaseUid},
+                null, null, null);
     }
 
-    public int updateAccount(long userId, ContentValues changes) {
-        SQLiteDatabase db = helper.getWritableDatabase();
-        return db.update(DatabaseHelper.TABLE_USERS, changes, DatabaseHelper.COL_ID + " = ?",
-                new String[]{String.valueOf(userId)});
-    }
+    public long insertLandlord(ContentValues landlord) {
+        ContentValues values = new ContentValues(landlord);
+        values.put(DatabaseHelper.COL_ROLE, "LANDLORD");
 
-    public long insertLandlord(ContentValues owner) {
-        return insertWithRole(owner, "LANDLORD");
-    }
-
-
-    long insertWithRole(ContentValues user, String role) {
-        ContentValues values = new ContentValues(user);
-        values.put(DatabaseHelper.COL_ROLE, role);
         SQLiteDatabase db = helper.getWritableDatabase();
         return db.insertOrThrow(DatabaseHelper.TABLE_USERS, null, values);
+    }
+
+    // Returns how many rows were changed (0 = user not found).
+    public int updateUser(long userId, ContentValues changes) {
+        SQLiteDatabase db = helper.getWritableDatabase();
+        return db.update(DatabaseHelper.TABLE_USERS, changes,
+                "id = ?", new String[]{String.valueOf(userId)});
+    }
+
+    public int deleteUser(long userId) {
+        SQLiteDatabase db = helper.getWritableDatabase();
+        return db.delete(DatabaseHelper.TABLE_USERS,
+                "id = ?", new String[]{String.valueOf(userId)});
     }
 }
