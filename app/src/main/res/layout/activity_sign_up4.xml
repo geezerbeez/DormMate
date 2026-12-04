@@ -115,8 +115,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:nestedScrollingEnabled="false"
-                app:layoutManager="androidx.recyclerview.widget.GridLayoutManager"
-                app:spanCount="3"
+                app:layoutManager="com.google.android.flexbox.FlexboxLayoutManager"
                 tools:itemCount="6"
                 tools:listitem="@layout/activity_interest_rv" />
 

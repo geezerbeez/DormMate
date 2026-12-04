@@ -22,6 +22,7 @@ public class SignUpGenderPreference extends AppCompatActivity {
     private ImageView shpSolid1, shpSolid2, shpSolid3;
     private ImageButton btnProceedPref;
     private TextView tvGenderWarning;
+    private String preferredGender;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,6 +49,7 @@ public class SignUpGenderPreference extends AppCompatActivity {
         btnMale.setOnClickListener(v -> {
             tvGenderWarning.setVisibility(View.GONE);
             isSelected = true;
+            preferredGender = "Male";
             shpSolid1.setImageResource(R.drawable.check_circle);
             shpSolid2.setImageResource(R.drawable.circle_outline);
             shpSolid3.setImageResource(R.drawable.circle_outline);
@@ -55,6 +57,7 @@ public class SignUpGenderPreference extends AppCompatActivity {
         btnFemale.setOnClickListener(v -> {
             tvGenderWarning.setVisibility(View.GONE);
             isSelected = true;
+            preferredGender = "Female";
             shpSolid1.setImageResource(R.drawable.circle_outline);
             shpSolid2.setImageResource(R.drawable.check_circle);
             shpSolid3.setImageResource(R.drawable.circle_outline);
@@ -62,20 +65,23 @@ public class SignUpGenderPreference extends AppCompatActivity {
         btnNoPref.setOnClickListener(v -> {
             tvGenderWarning.setVisibility(View.GONE);
             isSelected = true;
+            preferredGender = "No preference";
             shpSolid1.setImageResource(R.drawable.circle_outline);
             shpSolid2.setImageResource(R.drawable.circle_outline);
             shpSolid3.setImageResource(R.drawable.check_circle);
         });
 
         btnProceedPref.setOnClickListener(v -> {
-            if(isSelected){
-                Intent intent = new Intent(SignUpGenderPreference.this, SignUp4.class);
-                startActivity(intent);
-            }
-            else{
+            if (preferredGender == null) {
                 tvGenderWarning.setVisibility(View.VISIBLE);
                 return;
             }
+
+            Intent intent = new Intent(SignUpGenderPreference.this, SignUp4.class);
+            intent.putExtras(getIntent());
+            intent.putExtra(DatabaseHelper.COL_PREFERRED_GENDER, preferredGender);
+            startActivity(intent);
         });
     }
+
 }
