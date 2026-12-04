@@ -47,7 +47,9 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException;
 import com.google.firebase.auth.FirebaseAuthInvalidUserException;
 import com.google.firebase.auth.FirebaseAuthUserCollisionException;
+import com.google.firebase.auth.FirebaseAuthWebException;
 import com.google.firebase.auth.GoogleAuthProvider;
+import com.google.firebase.auth.OAuthProvider;
 
 import java.util.Arrays;
 
@@ -238,7 +240,7 @@ public class LogIn extends AppCompatActivity {
                         }
 
                         if (e instanceof NoCredentialException) {
-                            toast("No Google account found. Please add a Google account to your device.");
+                            signInWithGoogleInBrowser();
                         } else {
                             toast("Google sign-in failed. Please try again.");
                         }
@@ -258,6 +260,24 @@ public class LogIn extends AppCompatActivity {
             setLoading(false);
             toast("Unexpected credential type.");
         }
+    }
+
+    private void signInWithGoogleInBrowser() {
+        setLoading(true);
+        FirebaseAuth.getInstance()
+                .startActivityForSignInWithProvider(this, OAuthProvider.newBuilder("google.com").build())
+                .addOnSuccessListener(result -> {
+                    setLoading(false);
+                    checkLocalUser();
+                })
+                .addOnFailureListener(e -> {
+                    setLoading(false);
+                    if (e instanceof FirebaseAuthWebException
+                            && String.valueOf(((FirebaseAuthWebException) e).getErrorCode()).contains("CANCELED")) {
+                        return; // they closed the page
+                    }
+                    showAuthError(e);
+                });
     }
 
     // Facebook
