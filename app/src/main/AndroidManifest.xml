@@ -87,7 +87,7 @@
 
         <!-- Profile Page -->
         <activity
-            android:name=".ProfileEdit"
+            android:name=".EditProfile"
             android:exported="false" />
 
         <!-- Landlord-side Page -->
