@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -22,6 +23,7 @@ import java.util.TimeZone;
 public class SignUp extends AppCompatActivity {
 
     private Button btnContinue;
+    private ImageButton btnBack;
     private EditText etFirstName, etLastName, etDay, etYear;
     private TextView tvEmptyFirstName, tvEmptyLastName, tvIncorrectDOB;
     private Spinner spMonth;
@@ -45,6 +47,8 @@ public class SignUp extends AppCompatActivity {
         this.etYear = findViewById(R. id.etYear);
         this.etDay = findViewById(R.id.etDay);
         this.tvIncorrectDOB = findViewById(R.id.tvIncorrectDOB);
+        this.btnBack = findViewById(R.id.btnBack);
+        btnBack.setOnClickListener(v -> finish());
 
         btnContinue.setOnClickListener(v -> {
             String firstName = etFirstName.getText().toString().trim();
