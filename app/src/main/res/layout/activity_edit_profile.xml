@@ -403,6 +403,7 @@
             </com.google.android.material.textfield.TextInputLayout>
 
             <!-- Lifestyle habits -->
+            <!--
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -414,7 +415,7 @@
                 android:textSize="15sp"
                 android:textStyle="bold"/>
 
-            <!-- Drinking -->
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -452,7 +453,7 @@
                 </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
 
-            <!-- Smoking -->
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -490,7 +491,7 @@
                 </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
 
-            <!-- Lifestyle habit cards (multi-select) -->
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -552,6 +553,59 @@
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
+            -->
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:layout_marginBottom="4dp"
+                android:text="PREFERRED STAY TERM"
+                android:textSize="11sp"/>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/stayTermLayout"
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:boxBackgroundColor="@color/white"
+                app:boxCornerRadiusBottomEnd="12dp"
+                app:boxCornerRadiusBottomStart="12dp"
+                app:boxCornerRadiusTopEnd="12dp"
+                app:boxCornerRadiusTopStart="12dp"
+                app:boxStrokeColor="#E8E2D9">
+
+                <com.google.android.material.textfield.MaterialAutoCompleteTextView
+                    android:id="@+id/stayTermDropdown"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="none"
+                    android:textSize="14sp"
+                    android:hint="Preferred Stay Term"/>
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Interests"
+                android:textSize="15sp"
+                android:textStyle="bold"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="8dp"
+                android:text="Pick up to 5"
+                android:textSize="12sp"/>
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/interestsChipGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="8dp"/>
+
             <!-- Roommate preferences -->
             <TextView
                 android:layout_width="wrap_content"
@@ -581,18 +635,18 @@
                 app:singleSelection="true">
 
                 <com.google.android.material.chip.Chip
-                    android:id="@+id/chipMan"
+                    android:id="@+id/chipMale"
                     style="@style/Widget.DormMate.Chip.Roommate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Man" />
+                    android:text="Male" />
 
                 <com.google.android.material.chip.Chip
-                    android:id="@+id/chipWoman"
+                    android:id="@+id/chipFemale"
                     style="@style/Widget.DormMate.Chip.Roommate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Woman" />
+                    android:text="Female" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipAnyGender"
@@ -600,7 +654,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checked="true"
-                    android:text="Any gender" />
+                    android:text="No preference"/>
             </com.google.android.material.chip.ChipGroup>
 
             <RelativeLayout

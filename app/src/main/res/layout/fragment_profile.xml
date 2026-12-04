@@ -176,7 +176,7 @@
                         <TextView
                             android:id="@+id/genderTv"
                             style="@style/ReadProfileValueText"
-                            tools:text="Woman" />
+                            tools:text="Female" />
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
@@ -342,7 +342,28 @@
                     tools:text="Katipunan · UP Diliman · Teacher's Village" />
             </com.google.android.material.card.MaterialCardView>
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="4dp"
+                android:text="PREFERRED STAY TERM"
+                android:textSize="11sp"/>
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.DormMate.ValueCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:id="@+id/stayTermTv"
+                    style="@style/ReadProfileValueText"
+                    tools:text="Long-term" />
+            </com.google.android.material.card.MaterialCardView>
+
+
             <!-- Lifestyle habits -->
+            <!--
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -458,6 +479,31 @@
                     android:text="Quiet weekdays"
                     android:visibility="gone" />
             </com.google.android.material.chip.ChipGroup>
+
+            -->
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:text="Interests"
+                android:textSize="15sp"
+                android:textStyle="bold"/>
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/interestsChipGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="8dp"/>
+
+            <TextView
+                android:id="@+id/interestsEmptyTv"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="No interests added yet"
+                android:textSize="14sp"
+                android:visibility="gone"/>
 
             <!-- Roommate preferences -->
             <TextView
