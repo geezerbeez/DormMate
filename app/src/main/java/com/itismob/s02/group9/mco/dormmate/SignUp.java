@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -14,12 +15,15 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Locale;
 import java.util.TimeZone;
 
 public class SignUp extends AppCompatActivity {
 
     private Button btnContinue;
+    private ImageButton btnBack;
     private EditText etFirstName, etLastName, etDay, etYear;
     private TextView tvEmptyFirstName, tvEmptyLastName, tvIncorrectDOB;
     private Spinner spMonth;
@@ -43,6 +47,8 @@ public class SignUp extends AppCompatActivity {
         this.etYear = findViewById(R. id.etYear);
         this.etDay = findViewById(R.id.etDay);
         this.tvIncorrectDOB = findViewById(R.id.tvIncorrectDOB);
+        this.btnBack = findViewById(R.id.btnBack);
+        btnBack.setOnClickListener(v -> finish());
 
         btnContinue.setOnClickListener(v -> {
             String firstName = etFirstName.getText().toString().trim();
@@ -90,7 +96,13 @@ public class SignUp extends AppCompatActivity {
                 return;
             }
 
+            SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            format.setTimeZone(manila);
+
             Intent intent = new Intent(SignUp.this, SignUpEmail.class);
+            intent.putExtra(DatabaseHelper.COL_FIRST_NAME, firstName);
+            intent.putExtra(DatabaseHelper.COL_LAST_NAME, lastName);
+            intent.putExtra(DatabaseHelper.COL_BIRTH_DATE, format.format(birthDate.getTime()));
             startActivity(intent);
 
         });

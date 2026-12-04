@@ -21,6 +21,7 @@ public class SignUp3 extends AppCompatActivity {
     private FrameLayout btnLongTerm, btnShortTerm, btnTempStay;
     private ImageView shpSolid1, shpSolid2, shpSolid3;
     private ImageButton btnProceed;
+    private String choice;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -47,6 +48,7 @@ public class SignUp3 extends AppCompatActivity {
         btnLongTerm.setOnClickListener(v -> {
             tvContractWarning.setVisibility(View.GONE);
             isSelected = true;
+            choice = "Longterm";
             shpSolid1.setImageResource(R.drawable.check_circle);
             shpSolid2.setImageResource(R.drawable.circle_outline);
             shpSolid3.setImageResource(R.drawable.circle_outline);
@@ -54,6 +56,7 @@ public class SignUp3 extends AppCompatActivity {
         btnShortTerm.setOnClickListener(v -> {
             tvContractWarning.setVisibility(View.GONE);
             isSelected = true;
+            choice = "ShortTerm";
             shpSolid1.setImageResource(R.drawable.circle_outline);
             shpSolid2.setImageResource(R.drawable.check_circle);
             shpSolid3.setImageResource(R.drawable.circle_outline);
@@ -61,6 +64,7 @@ public class SignUp3 extends AppCompatActivity {
         btnTempStay.setOnClickListener(v -> {
             tvContractWarning.setVisibility(View.GONE);
             isSelected = true;
+            choice = "temporary";
             shpSolid1.setImageResource(R.drawable.circle_outline);
             shpSolid2.setImageResource(R.drawable.circle_outline);
             shpSolid3.setImageResource(R.drawable.check_circle);
@@ -70,6 +74,8 @@ public class SignUp3 extends AppCompatActivity {
         btnProceed.setOnClickListener(v -> {
             if(isSelected){
                 Intent intent = new Intent(SignUp3.this, SignUpGenderPreference.class);
+                intent.putExtras(getIntent());
+                intent.putExtra(DatabaseHelper.COL_PREFERRED_STAY_TERM, choice);
                 startActivity(intent);
             }
             else{

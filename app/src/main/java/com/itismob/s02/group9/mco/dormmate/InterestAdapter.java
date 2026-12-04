@@ -88,4 +88,14 @@ public class InterestAdapter extends RecyclerView.Adapter<InterestViewHolder> {
 
         notifyDataSetChanged();
     }
+    public long[] getSelectedInterestIds() {
+        long[] ids = new long[selectedInterests.size()];
+
+        for (int i = 0; i < selectedInterests.size(); i++) {
+            ids[i] = selectedInterests.get(i).getId();
+        }
+
+        return ids;
+    }
+
 }

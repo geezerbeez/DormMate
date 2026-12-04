@@ -23,6 +23,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     public static final String TABLE_SAVED_DORMS = "saved_dorms";
     public static final String TABLE_DORM_INQUIRIES = "dorm_inquiries";
+    public static final String TABLE_UNIVERSITIES = "universities";
 
     //COLUMNS FOR USERS
     public static final String COL_ID = "id";
@@ -230,6 +231,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     COL_INITIATED_AT + " INTEGER NOT NULL " +
                     ");";
 
+    //COLUMNS FOR Universities
+    public static final String COL_UNIVERSITY_NAME = "university_name";
+    public static final String COL_UNIVERSITY_ACRONYM = "university_acronym";
+
+    private static final String SQL_CREATE_UNIVERSITIES =
+            "CREATE TABLE " + TABLE_UNIVERSITIES + " (" +
+                    COL_ID + " TEXT NOT NULL PRIMARY KEY, " +
+                    COL_UNIVERSITY_NAME + " TEXT NOT NULL, " +
+                    COL_UNIVERSITY_ACRONYM + " TEXT NOT NULL" +
+                    ")";
 
     //FOR MATCHING ROOMMATES
     private static final String SQL_CREATE_ROOMMATE_MATCHES =
@@ -275,6 +286,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL(SQL_CREATE_SAVED_DORMS);
         db.execSQL(SQL_CREATE_DORM_INQUIRIES);
         db.execSQL(SQL_CREATE_ROOMMATE_MATCHES);
+        db.execSQL(SQL_CREATE_UNIVERSITIES);
+        DatabaseSeeder.seed(db);
     }
 
     @Override
