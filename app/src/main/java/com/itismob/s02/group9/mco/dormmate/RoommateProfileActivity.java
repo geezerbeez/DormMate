@@ -44,7 +44,14 @@ public class RoommateProfileActivity extends AppCompatActivity {
 
 
         String id = getIntent().getStringExtra(EXTRA_ROOMMATE_ID);
-        Roommate roommate = RoommateDataHelper.getRoommateById(id);
+        Roommate roommate = null;
+        if (id != null) {
+            try {
+                long myId = new StudentProfileDao(this).currentUserId();
+                roommate = new RoommateRepository(this).loadById(myId, Long.parseLong(id));
+            } catch (NumberFormatException ignored) {
+            }
+        }
         if (roommate == null) {
             Toast.makeText(this, "Profile not found", Toast.LENGTH_SHORT).show();
             finish();
@@ -56,25 +63,25 @@ public class RoommateProfileActivity extends AppCompatActivity {
     }
 
     private void bind(Roommate r) {
-        ((ImageView) findViewById(R.id.roommateImage)).setImageResource(r.photoRes);
+        ProfilePhotos.show((ImageView) findViewById(R.id.roommateImage), r.coverKey);
 
         setText(R.id.roommateNameAge, r.name + ", " + r.age);
-        setText(R.id.roommateCourse, r.course + " • " + r.year);
+        setText(R.id.roommateCourse, r.courseLabel());
         setText(R.id.compatibilityPercent, r.compatibility + "%");
 
         setText(R.id.aboutUser, "About " + r.name);
         setText(R.id.aboutDesc, r.about);
 
         setText(R.id.roommateBudget, r.budgetShort());
-        setText(R.id.roommateArea, r.area);
-        setText(R.id.roommateStayDuration, r.stayTerm);
+        setText(R.id.roommateArea, r.areaLabel());
+        setText(R.id.roommateStayDuration, r.stayTermLabel());
 
         setText(R.id.roommateLookingFor, r.lookingFor);
 
-        // Lifestyle chips
+        // Interest chips
         ChipGroup tags = findViewById(R.id.roommateTags);
         tags.removeAllViews();
-        for (String tag : r.tags) {
+        for (String tag : r.interests) {
             Chip chip = (Chip) getLayoutInflater()
                     .inflate(R.layout.item_profile_tag_chip, tags, false);
             chip.setText(tag);
@@ -83,8 +90,9 @@ public class RoommateProfileActivity extends AppCompatActivity {
 
         // Why you match
         setText(R.id.matchLabel, r.fitLabel());
+        findViewById(R.id.matchLabel).setVisibility(r.fitLabel().isEmpty() ? View.GONE : View.VISIBLE);
         setProgress(R.id.budgetProgress, R.id.matchBudgetPercentage, r.budgetMatch);
-        setProgress(R.id.lifestyleProgress, R.id.matchLifestylePercentage, r.lifestyleMatch);
+        setProgress(R.id.lifestyleProgress, R.id.matchLifestylePercentage, r.interestMatch);
         setProgress(R.id.homeprefProgress, R.id.matchHomePrefPercentage, r.homeMatch);
     }
 
