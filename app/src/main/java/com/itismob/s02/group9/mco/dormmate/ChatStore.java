@@ -1,10 +1,8 @@
 package com.itismob.s02.group9.mco.dormmate;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.database.Cursor;
-
-import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.auth.FirebaseUser;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,17 +15,11 @@ import java.util.Map;
  * the database ids are longs.
  */
 public class ChatStore {
-    // Used until login saves a real session (matches RoommateDiscoveryFragment)
-    private static final String FALLBACK_UID = "user_001";
-
     private static ChatStore instance;
 
+    private final Context appContext;
     private final ChatDao chatDao;
-    private final UsersDao usersDao;
     private final Map<String, List<ChatMessage>> messageCache = new HashMap<>();
-
-    private long cachedUserId = -1;
-    private String cachedUid = null;
 
     public static synchronized ChatStore get(Context context) {
         if (instance == null) instance = new ChatStore(context.getApplicationContext());
@@ -35,19 +27,13 @@ public class ChatStore {
     }
 
     private ChatStore(Context appContext) {
+        this.appContext = appContext;
         chatDao = new ChatDao(appContext);
-        usersDao = new UsersDao(appContext);
     }
 
-    /** users.id of whoever is logged in. */
-    public synchronized long currentUserId() {
-        FirebaseUser fu = FirebaseAuth.getInstance().getCurrentUser();
-        String uid = fu != null ? fu.getUid() : FALLBACK_UID;
-        if (cachedUserId == -1 || !uid.equals(cachedUid)) {
-            cachedUserId = usersDao.getOrCreateByFirebaseUid(uid, "Me", null);
-            cachedUid = uid;
-        }
-        return cachedUserId;
+    /** users.id of whoever is logged in (from Session), or -1 if nobody is. */
+    public long currentUserId() {
+        return Session.userId(appContext);
     }
 
     /** Conversations, most recent first. */
@@ -80,7 +66,9 @@ public class ChatStore {
      */
     public Conversation openChatWith(Roommate roommate) {
         long me = currentUserId();
-        long partner = usersDao.getOrCreateByFirebaseUid(roommate.id, roommate.name, null);
+        if (me < 0) throw new IllegalStateException("Not logged in");
+        // Roommate.id is the person's users.id
+        long partner = Long.parseLong(roommate.id);
         long convId = chatDao.getOrCreateConversation(me, partner);
         return getConversation(String.valueOf(convId));
     }
@@ -131,15 +119,15 @@ public class ChatStore {
         String name = ((first == null ? "" : first) + " " + (last == null ? "" : last)).trim();
         if (name.isEmpty()) name = "Unknown";
 
-        String uid = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_FIREBASE_UID));
+        String coverKey = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_COVER_KEY));
         String phone = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_PHONE));
         String convId = String.valueOf(c.getLong(c.getColumnIndexOrThrow("id")));
 
         Conversation conv = new Conversation(convId, name, phone);
 
-        // Sample roommates still have their photo in the app resources
-        Roommate sample = RoommateDataHelper.getRoommateById(uid);
-        if (sample != null) conv.setPhotoRes(sample.photoRes);
+        // Demo students keep their photo in drawables, named by cover_key. Uploaded photos
+        // ("file:...") are not supported by the chat avatar yet, so those fall back to initials.
+        conv.setPhotoRes(drawableFor(coverKey));
 
         int body = c.getColumnIndexOrThrow("last_message");
         if (c.isNull(body)) {
@@ -153,6 +141,12 @@ public class ChatStore {
         }
         conv.setUnreadCount(c.getInt(c.getColumnIndexOrThrow("unread_count")));
         return conv;
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private int drawableFor(String coverKey) {
+        if (coverKey == null || coverKey.startsWith("file:")) return 0;
+        return appContext.getResources().getIdentifier(coverKey, "drawable", appContext.getPackageName());
     }
 
     private static long parseId(String id) {
