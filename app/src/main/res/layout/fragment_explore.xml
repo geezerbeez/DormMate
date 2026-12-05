@@ -255,7 +255,7 @@
             android:paddingEnd="20dp"
             android:paddingBottom="16dp" />
 
-        <!-- Google Map (a SupportMapFragment is added here in code once the API key is set) -->
+        <!-- OpenStreetMap map (an osmdroid MapView is added here in code) -->
         <FrameLayout
             android:id="@+id/mapContainer"
             android:layout_width="match_parent"

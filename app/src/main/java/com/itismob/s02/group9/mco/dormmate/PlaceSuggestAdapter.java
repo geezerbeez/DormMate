@@ -12,14 +12,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Dropdown rows for Places autocomplete suggestions. The suggestions are filtered by Google, not by
+ * Dropdown rows for Photon search suggestions. The suggestions are filtered by the service, not by
  * Android, so the Filter here does nothing - it just lets AutoCompleteTextView show whatever we set.
  */
 public class PlaceSuggestAdapter extends BaseAdapter implements Filterable {
 
-    private final List<PlacesApi.PlaceSuggestion> items = new ArrayList<>();
+    private final List<PhotonApi.Place> items = new ArrayList<>();
 
-    public void setItems(List<PlacesApi.PlaceSuggestion> newItems) {
+    public void setItems(List<PhotonApi.Place> newItems) {
         items.clear();
         items.addAll(newItems);
         notifyDataSetChanged();
@@ -32,7 +32,7 @@ public class PlaceSuggestAdapter extends BaseAdapter implements Filterable {
 
     @Override public int getCount() { return items.size(); }
 
-    @Override public PlacesApi.PlaceSuggestion getItem(int position) { return items.get(position); }
+    @Override public PhotonApi.Place getItem(int position) { return items.get(position); }
 
     @Override public long getItemId(int position) { return position; }
 
@@ -40,7 +40,7 @@ public class PlaceSuggestAdapter extends BaseAdapter implements Filterable {
     public View getView(int position, View convertView, ViewGroup parent) {
         View row = convertView != null ? convertView
                 : LayoutInflater.from(parent.getContext()).inflate(R.layout.item_place_suggestion, parent, false);
-        PlacesApi.PlaceSuggestion s = items.get(position);
+        PhotonApi.Place s = items.get(position);
         ((TextView) row.findViewById(R.id.suggestMainTv)).setText(s.mainText);
         TextView secondary = row.findViewById(R.id.suggestSecondaryTv);
         secondary.setText(s.secondaryText);
@@ -66,8 +66,8 @@ public class PlaceSuggestAdapter extends BaseAdapter implements Filterable {
 
             @Override
             public CharSequence convertResultToString(Object resultValue) {
-                return resultValue instanceof PlacesApi.PlaceSuggestion
-                        ? ((PlacesApi.PlaceSuggestion) resultValue).fullText() : "";
+                return resultValue instanceof PhotonApi.Place
+                        ? ((PhotonApi.Place) resultValue).fullText() : "";
             }
         };
     }

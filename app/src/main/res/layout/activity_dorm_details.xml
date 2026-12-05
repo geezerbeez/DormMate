@@ -396,7 +396,7 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:minHeight="48dp"
-                        android:text="Open in Google Maps"
+                        android:text="Open in Maps app"
                         android:textColor="@color/orange"
                         android:textStyle="bold" />
 

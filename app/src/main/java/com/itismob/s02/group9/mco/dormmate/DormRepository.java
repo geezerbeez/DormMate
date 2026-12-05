@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * The one place the screens go to for dorm data. Backed by SQLite (DormDao, SavedDormDao, InquiryDao,
  * DormGeoDao) - every method here is a quick local query, safe on the main thread. Anything that needs
- * Google lives in DormGeoService and runs on a background thread.
+ * The map services (OpenStreetMap) live in DormGeoService and runs on a background thread.
  */
 public class DormRepository {
 

@@ -20,7 +20,7 @@ public final class GeoUtils {
         }
     }
 
-    /** Travel modes supported by the Routes API calls in this app. */
+    /** Travel modes shown in the app (OSRM routes WALK and DRIVE; TRANSIT is estimated). */
     public enum Mode { WALK, TRANSIT, DRIVE }
 
     // ---- distance ----------------------------------------------------------------------
@@ -65,7 +65,7 @@ public final class GeoUtils {
         return mins + (mins == 1 ? " minute" : " minutes") + " walk (" + formatDistance(meters) + ")";
     }
 
-    // ---- estimates (used only when the Routes API is unavailable) ----------------------
+    // ---- estimates (used when OSRM has no route, and always for TRANSIT) ----------------------
 
     /** Rough travel time from a straight-line distance. Always shown with a "~" so it is not mistaken for a real route. */
     public static int estimateSeconds(double straightLineMeters, Mode mode) {
@@ -90,7 +90,7 @@ public final class GeoUtils {
 
     // ---- encoded polyline --------------------------------------------------------------
 
-    /** Decodes a Google encoded polyline (precision 5) into points. */
+    /** Decodes an encoded polyline (precision 5, the format OSRM returns) into points. */
     public static List<GeoPoint> decodePolyline(String encoded) {
         List<GeoPoint> points = new ArrayList<>();
         if (encoded == null) return points;

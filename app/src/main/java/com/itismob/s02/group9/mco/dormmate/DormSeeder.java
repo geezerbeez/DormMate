@@ -68,7 +68,7 @@ public final class DormSeeder {
 
             long dormId = dao.insertDorm(v, Arrays.asList(s.photos), Arrays.asList(s.amenities), Arrays.asList(s.rules));
 
-            // Demo landmarks (fetched_at = 0 means "stale": replaced by real Places results once an API key is set up).
+            // Demo landmarks (fetched_at = 0 means "stale": replaced by real OpenStreetMap results the first time the dorm is opened online).
             List<Dorm.Spot> spots = new ArrayList<>();
             for (Object[] sp : s.spots) {
                 spots.add(new Dorm.Spot((String) sp[0], (String) sp[1], Double.NaN, Double.NaN, (Integer) sp[2]));

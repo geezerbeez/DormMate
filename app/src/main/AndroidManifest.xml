@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Asked at runtime only when the student taps "Near me" -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -108,11 +109,6 @@
             android:name=".LandlordAddEditListingActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
-
-        <!-- Google Maps / Places / Routes / Geolocation key (from local.properties via build.gradle.kts) -->
-        <meta-data
-            android:name="com.google.android.geo.API_KEY"
-            android:value="${MAPS_API_KEY}" />
 
         <!-- Facebook Login -->
         <meta-data android:name="com.facebook.sdk.ApplicationId"

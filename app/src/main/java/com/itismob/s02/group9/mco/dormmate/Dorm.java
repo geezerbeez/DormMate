@@ -12,7 +12,7 @@ public class Dorm {
 
     public enum Status { ACTIVE, FULL, HIDDEN }
 
-    /** A nearby landmark (from the Places API, cached in dorm_nearby_spots). */
+    /** A nearby landmark (from OpenStreetMap via Overpass, cached in dorm_nearby_spots). */
     public static class Spot {
         public final String name;
         public final String category;   // transit | food | shop | health | other

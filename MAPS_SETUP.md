@@ -1,44 +1,42 @@
-# Google Maps / Places / Routes / Geolocation setup
+# Maps, search, routes and nearby places (free, no API key)
 
-The dorm screens work **without** a key (saved data, estimated commute times, no map). With a key you get the
-map, place autocomplete, "Near me", real commute routes and nearby landmarks.
+DormMate does **not** use Google Maps Platform any more, so there is nothing to enable, no billing account and no key in `local.properties`.
+Everything runs on OpenStreetMap data:
 
-## 1. Get a key (once per group)
-1. https://console.cloud.google.com -> create a project -> **enable billing** (Google requires it, even for the free tier).
-2. APIs & Services -> Library -> enable all four:
-   - **Maps SDK for Android**  (the map)
-   - **Places API (New)**      (autocomplete, place details, nearby landmarks)
-   - **Routes API**            (commute time + route line)
-   - **Geolocation API**       (approximate "near me" when location permission is denied)
-3. APIs & Services -> Credentials -> Create credentials -> API key. Then **restrict it**:
-   - Application restrictions: *Android apps* -> add package `com.itismob.s02.group9.mco.dormmate`
-     + the SHA-1 of **each teammate's debug keystore** (run `./gradlew signingReport`, copy the `debug` SHA-1).
-   - API restrictions: only the four APIs above.
-4. Billing -> set a **budget alert**, and optionally a daily quota cap on each API, so a bug can't run up a bill.
+| What the app does | Service used | Replaces (Google) | Key? |
+|---|---|---|---|
+| Show the map, dorm price pins, route line | **osmdroid** library + OpenStreetMap tiles (`tile.openstreetmap.org`) | Maps SDK for Android | No |
+| Search-as-you-type for places / universities / addresses (student search, owner address field, campus lookup) | **Photon** `photon.komoot.io` | Places API (Autocomplete, Details, Text Search) | No |
+| Landmarks near a dorm (stations, food, shops, pharmacies) | **Overpass API** `overpass-api.de` (mirror: `overpass.kumi.systems`) | Places API Nearby Search | No |
+| Walking and driving time + route line to campus | **OSRM** `routing.openstreetmap.de` (driving fallback: `router.project-osrm.org`) | Routes API | No |
+| Approximate location when GPS is off / denied | **geojs.io**, fallback **ipwho.is** (IP-based, city level) | Geolocation API | No |
+| Exact "Near me" location | Android location (Google Play services, free, unchanged) | - | No |
 
-## 2. Give the key to the app
-Create/edit `local.properties` in the project root (it is git-ignored - never commit the key):
+## Setup
+1. Open the project in Android Studio and **Sync Gradle** (it downloads `org.osmdroid:osmdroid-android:6.1.20` from Maven Central).
+2. Run the app. Use a device / emulator with internet.
 
-    MAPS_API_KEY=AIzaSy...your key...
+That is all. The manifest already has INTERNET, ACCESS_NETWORK_STATE and the optional location permissions.
 
-Sync Gradle and run. Use an emulator image **with Google Play** (Maps and location need Play services).
+## Differences from Google you should know about
+- **Public transport (jeepney / LRT / bus) time is an estimate** shown as `~N min`. There is no free public-transit router on OpenStreetMap.
+  Walking and driving use real routes.
+- **Driving time ignores traffic** (OSRM gives free-flow times).
+- **Search quality**: Photon is good for landmarks, universities and street names; exact house numbers / small boarding houses may be missing
+  from OpenStreetMap. If the owner's address isn't suggested, saving still tries to geocode the typed text.
+- **Fair use**: these are free community servers. The app already waits for typing to pause, needs 3+ letters, caches every dorm's landmarks
+  (30 days) and routes (7 days) in SQLite, and sends an identifying User-Agent (`HttpJson.USER_AGENT`). Fine for a class project and demo;
+  for a public launch, host your own Photon / OSRM / Overpass or use a commercial provider, and add a contact e-mail to the User-Agent.
+- Map tiles from `tile.openstreetmap.org` are also fair-use. For heavy traffic switch `OsmMap.create()` to another tile source
+  (e.g. a free-tier MapTiler / Geoapify key).
 
-## 3. Log in as the demo dorm owner (optional)
-The first launch seeds 6 sample dorms owned by a demo landlord. To log in as that landlord:
-Firebase Console -> Authentication -> add a user (email + password) -> copy its **UID** -> paste it into
-`DormSeeder.DEMO_LANDLORD_FIREBASE_UID` -> run again. (The existing demo row is re-pointed automatically.)
-
-## Troubleshooting (Logcat, filter `DormGeoService`)
-| Symptom | Usual cause |
+## Troubleshooting
+| Symptom | Cause / fix |
 |---|---|
-| Map is blank / grey | Key restriction: wrong package name or SHA-1, or Maps SDK for Android not enabled |
-| `PERMISSION_DENIED ... has not been used ... or it is disabled` | That API isn't enabled in the Cloud project |
-| `API key not valid` / `REQUEST_DENIED` | Key typo, or restricted to a different app/SHA-1 |
-| Commute shows `~12 min` | Estimate: Routes API failed or no key. Real values have no `~` |
-| "Pick a suggestion so your dorm shows on the map" never turns green | Places API (New) not enabled, or no internet |
+| Grey map with no tiles | No internet, or the emulator has no network. Check the emulator's Wi-Fi / data. |
+| Search shows nothing | Fewer than 3 letters, no internet, or Photon rate limit (HTTP 429) - wait a few seconds. |
+| Commute shows `~` times | Offline, no route found, or the TRANSIT mode (always estimated). |
+| Landmarks list is the demo data | The dorm was never opened online; open it once with internet to fetch real ones. |
+| Build error `Could not resolve org.osmdroid` | Check internet / that `mavenCentral()` is in `settings.gradle.kts` (it is), then Sync again. |
 
-## How the cost is kept down
-- Results are cached in SQLite (`place_cache`, `dorm_nearby_spots`, `dorm_commutes`): landmarks 30 days, commutes 7 days,
-  campus position forever. A dorm is looked up once, not on every view. Moving a dorm clears its cache.
-- Autocomplete waits 350 ms after typing stops, ignores out-of-date answers, and uses session tokens.
-- A "no route" answer from Routes is cached too, so it isn't paid for again.
+Filter Logcat by `DormGeoService` to see failed lookups.
