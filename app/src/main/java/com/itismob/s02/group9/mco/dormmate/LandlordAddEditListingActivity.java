@@ -34,13 +34,12 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Add / Edit Dormitory Listing (dorm-owner side). Saved in SQLite.
  * Launch without extras to add; pass EXTRA_DORM_ID to edit one of your own listings.
  *  - Photos come from the phone's photo picker and are copied into app storage.
- *  - The address field uses Places autocomplete; the picked place gives the map position.
+ *  - The address field uses Photon (OpenStreetMap) autocomplete; the picked place gives the map position.
  *    If the owner types an address without picking, we try to find its position when saving.
  */
 public class LandlordAddEditListingActivity extends AppCompatActivity {
@@ -67,7 +66,6 @@ public class LandlordAddEditListingActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable suggestRunnable;
     private PlaceSuggestAdapter suggestAdapter;
-    private String sessionToken = UUID.randomUUID().toString();
     private boolean ignoreAddressChange = false;
 
     private LinearLayout photoStrip;
@@ -269,7 +267,7 @@ public class LandlordAddEditListingActivity extends AppCompatActivity {
         }
     }
 
-    // ---- address autocomplete (Places API) ---------------------------------------------
+    // ---- address autocomplete (Photon / OpenStreetMap) ---------------------------------------------
 
     private void setupAddressAutocomplete() {
         suggestAdapter = new PlaceSuggestAdapter();
@@ -288,30 +286,11 @@ public class LandlordAddEditListingActivity extends AppCompatActivity {
         });
 
         addressActv.setOnItemClickListener((parent, v, position, id) -> {
-            PlacesApi.PlaceSuggestion s = suggestAdapter.getItem(position);
+            PhotonApi.Place place = suggestAdapter.getItem(position);
             if (suggestRunnable != null) handler.removeCallbacks(suggestRunnable);
-            final String token = sessionToken;
-            sessionToken = UUID.randomUUID().toString();
-            final String pickedText = s.fullText();
-            final android.content.Context app = getApplicationContext();
-            locationStatusTv.setText("Finding that place\u2026");
-            Async.io(() -> {
-                PlacesApi.PlaceInfo p = null;
-                try {
-                    p = GoogleApis.places(app).getPlace(s.placeId, token);
-                } catch (GoogleApiClient.ApiException ignored) { }
-                final PlacesApi.PlaceInfo place = p;
-                Async.main(() -> {
-                    if (isFinishing()) return;
-                    // The owner changed the text while we were waiting - ignore this answer.
-                    if (!pickedText.equals(String.valueOf(addressActv.getText()).trim())) return;
-                    if (place == null) {
-                        locationStatusTv.setText("Couldn't get that place's position. We'll try again when you save.");
-                    } else {
-                        setPlace(place.lat, place.lng, place.placeId);
-                    }
-                });
-            });
+            // Photon returns the coordinates with the suggestion - no second request needed.
+            // (setText from the dropdown already ran afterTextChanged -> clearPlace(); set it again now.)
+            setPlace(place.lat, place.lng, place.id);
         });
     }
 
@@ -324,18 +303,16 @@ public class LandlordAddEditListingActivity extends AppCompatActivity {
 
     private void scheduleSuggestions(String text) {
         if (suggestRunnable != null) handler.removeCallbacks(suggestRunnable);
-        if (text.length() < 3 || !GoogleApis.isConfigured(this)) return;
+        if (text.length() < 3) return;
         DormGeoService.Campus campus = DormGeoService.campusNow(this);
-        final android.content.Context app = getApplicationContext();
-        final String token = sessionToken;
         suggestRunnable = () -> Async.io(() -> {
-            List<PlacesApi.PlaceSuggestion> found;
+            List<PhotonApi.Place> found;
             try {
-                found = GoogleApis.places(app).autocomplete(text, token, campus.lat, campus.lng);
-            } catch (GoogleApiClient.ApiException e) {
+                found = OpenApis.photon().search(text, campus.lat, campus.lng, 6);
+            } catch (HttpJson.ApiException e) {
                 found = new ArrayList<>();
             }
-            final List<PlacesApi.PlaceSuggestion> result = found;
+            final List<PhotonApi.Place> result = found;
             Async.main(() -> {
                 if (isFinishing()) return;
                 if (!text.equals(String.valueOf(addressActv.getText()).trim())) return;   // out of date
@@ -343,7 +320,7 @@ public class LandlordAddEditListingActivity extends AppCompatActivity {
                 if (!result.isEmpty() && addressActv.hasFocus()) addressActv.showDropDown();
             });
         });
-        handler.postDelayed(suggestRunnable, 350);   // wait until typing pauses (saves API calls)
+        handler.postDelayed(suggestRunnable, 400);   // wait until typing pauses (the free Photon server is fair-use)
     }
 
     private void setPlace(double lat, double lng, String id) {
@@ -358,9 +335,7 @@ public class LandlordAddEditListingActivity extends AppCompatActivity {
     private void clearPlace() {
         hasPlace = false;
         placeId = null;
-        locationStatusTv.setText(GoogleApis.isConfigured(this)
-                ? "Pick a suggestion so your dorm shows on the map."
-                : "Map location needs a Google API key (see MAPS_SETUP.md).");
+        locationStatusTv.setText("Pick a suggestion so your dorm shows on the map.");
         locationStatusTv.setTextColor(getColor(R.color.inkSoft));
     }
 
@@ -480,11 +455,11 @@ public class LandlordAddEditListingActivity extends AppCompatActivity {
 
         Async.io(() -> {
             // No suggestion picked? Try to find the typed address on the map before saving.
-            if (!d.hasLocation() && GoogleApis.isConfigured(app)) {
-                PlacesApi.PlaceInfo p = DormGeoService.geocodeAddress(app, d.getAddress());
+            if (!d.hasLocation()) {
+                PhotonApi.Place p = DormGeoService.geocodeAddress(app, d.getAddress());
                 if (p != null) {
                     d.setLocation(p.lat, p.lng);
-                    d.setPlaceId(p.placeId);
+                    d.setPlaceId(p.id);
                 }
             }
             boolean ok;

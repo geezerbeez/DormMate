@@ -32,11 +32,10 @@ import com.google.android.material.chip.ChipGroup;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
- * Explore tab (student side): search + place autocomplete (Places API), filters, "Near me"
- * (device location / Geolocation API), list view and map view (Google Maps). Data comes from SQLite.
+ * Explore tab (student side): search + place autocomplete (Photon), filters, "Near me"
+ * (device location / IP lookup), list view and map view (OpenStreetMap). Data comes from SQLite.
  */
 public class ExploreFragment extends Fragment implements ExploreFilterBottomSheet.FilterListener {
 
@@ -63,7 +62,6 @@ public class ExploreFragment extends Fragment implements ExploreFilterBottomShee
     private Runnable suggestRunnable;
     private PlaceSuggestAdapter suggestAdapter;
     private ListPopupWindow suggestPopup;
-    private String sessionToken = UUID.randomUUID().toString();
 
     private ActivityResultLauncher<String[]> locationPermissionLauncher;
 
@@ -75,7 +73,7 @@ public class ExploreFragment extends Fragment implements ExploreFilterBottomShee
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // Whatever the user answers, we try to locate: with permission it is precise, without it
-        // LocationHelper falls back to Google's Geolocation API (approximate).
+        // LocationHelper falls back to a free IP-address lookup (approximate).
         locationPermissionLauncher = registerForActivityResult(
                 new ActivityResultContracts.RequestMultiplePermissions(),
                 result -> {
@@ -117,7 +115,7 @@ public class ExploreFragment extends Fragment implements ExploreFilterBottomShee
 
         suggestAdapter = new PlaceSuggestAdapter();
 
-        // ---- search: filters the list as you type, and asks Places for matching locations ----
+        // ---- search: filters the list as you type, and asks Photon for matching locations ----
         searchEtv.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) { }
             @Override public void onTextChanged(CharSequence s, int st, int b, int c) { }
@@ -189,12 +187,20 @@ public class ExploreFragment extends Fragment implements ExploreFilterBottomShee
         super.onResume();
         // Pick up changes made elsewhere (owner edits, hearts from the details page)
         if (adapter != null) refresh();
+        if (mapController != null) mapController.onResume();
+    }
+
+    @Override
+    public void onPause() {
+        if (mapController != null) mapController.onPause();
+        super.onPause();
     }
 
     @Override
     public void onDestroyView() {
         handler.removeCallbacksAndMessages(null);
         dismissSuggestions();
+        if (mapController != null) mapController.onDestroyView();
         super.onDestroyView();
     }
 
@@ -323,7 +329,7 @@ public class ExploreFragment extends Fragment implements ExploreFilterBottomShee
     private void scheduleSuggestions(String text) {
         if (suggestRunnable != null) handler.removeCallbacks(suggestRunnable);
         final String q = text == null ? "" : text.trim();
-        if (q.length() < 3 || !GoogleApis.isConfigured(requireContext())) {
+        if (q.length() < 3) {
             dismissSuggestions();
             return;
         }
@@ -333,21 +339,19 @@ public class ExploreFragment extends Fragment implements ExploreFilterBottomShee
         final double biasLng = filter.hasReference() ? filter.refLng : campus.lng;
 
         suggestRunnable = () -> fetchSuggestions(q, biasLat, biasLng);
-        handler.postDelayed(suggestRunnable, 350);   // wait until they pause typing (saves API calls)
+        handler.postDelayed(suggestRunnable, 400);   // wait until they pause typing (the free Photon server is fair-use)
     }
 
     private void fetchSuggestions(String q, double biasLat, double biasLng) {
         if (!isAdded()) return;
-        final android.content.Context app = requireContext().getApplicationContext();
-        final String token = sessionToken;
         Async.io(() -> {
-            List<PlacesApi.PlaceSuggestion> found;
+            List<PhotonApi.Place> found;
             try {
-                found = GoogleApis.places(app).autocomplete(q, token, biasLat, biasLng);
-            } catch (GoogleApiClient.ApiException e) {
+                found = OpenApis.photon().search(q, biasLat, biasLng, 6);
+            } catch (HttpJson.ApiException e) {
                 found = new ArrayList<>();
             }
-            final List<PlacesApi.PlaceSuggestion> result = found;
+            final List<PhotonApi.Place> result = found;
             Async.main(() -> {
                 if (!isAdded()) return;
                 // The user kept typing while we were waiting - this answer is already out of date.
@@ -357,7 +361,7 @@ public class ExploreFragment extends Fragment implements ExploreFilterBottomShee
         });
     }
 
-    private void showSuggestions(List<PlacesApi.PlaceSuggestion> list) {
+    private void showSuggestions(List<PhotonApi.Place> list) {
         if (list.isEmpty() || !searchEtv.hasFocus()) {
             dismissSuggestions();
             return;
@@ -382,40 +386,23 @@ public class ExploreFragment extends Fragment implements ExploreFilterBottomShee
         if (suggestPopup != null && suggestPopup.isShowing()) suggestPopup.dismiss();
     }
 
-    private void onSuggestionPicked(PlacesApi.PlaceSuggestion s) {
+    private void onSuggestionPicked(PhotonApi.Place p) {
         dismissSuggestions();
-        final android.content.Context app = requireContext().getApplicationContext();
-        final String token = sessionToken;
-        sessionToken = UUID.randomUUID().toString();   // the details call below ends this billing session
+        // Photon returns the coordinates together with the suggestion, so there is no second request.
+        filter.refLat = p.lat;
+        filter.refLng = p.lng;
+        filter.refLabel = "Near " + p.mainText;
+        filter.refDistanceText = "from " + p.mainText;
+        filter.radiusKm = PLACE_RADIUS_KM;
+        refIsNearMe = false;
 
-        Async.io(() -> {
-            PlacesApi.PlaceInfo place = null;
-            try {
-                place = GoogleApis.places(app).getPlace(s.placeId, token);
-            } catch (GoogleApiClient.ApiException ignored) { }
-            final PlacesApi.PlaceInfo p = place;
-            Async.main(() -> {
-                if (!isAdded()) return;
-                if (p == null) {
-                    Toast.makeText(requireContext(), "Couldn't open that place. Try again.", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                filter.refLat = p.lat;
-                filter.refLng = p.lng;
-                filter.refLabel = "Near " + s.mainText;
-                filter.refDistanceText = "from " + s.mainText;
-                filter.radiusKm = PLACE_RADIUS_KM;
-                refIsNearMe = false;
+        suppressSearch = true;
+        searchEtv.setText("");
+        suppressSearch = false;
+        filter.query = "";
+        searchEtv.clearFocus();
 
-                suppressSearch = true;
-                searchEtv.setText("");
-                suppressSearch = false;
-                filter.query = "";
-                searchEtv.clearFocus();
-
-                syncChips();
-                refresh();
-            });
-        });
+        syncChips();
+        refresh();
     }
 }

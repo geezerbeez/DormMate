@@ -29,3 +29,10 @@ Nothing was renamed, removed or re-typed. Teammates with an existing install upg
 - DormSeeder: demo landlord uses users.id = 1000 so it can never collide with the team's temporary demo student (`ensureDemoProfile`, users.id = 1).
 - No key: Explore map + details map show a sample map picture with a note instead of a bare message.
 - HOW_TO_TEST.md: accounts, where data lives, Firebase / SQLite access, handing the project to a teacher.
+
+
+## Update: Google APIs replaced by free OpenStreetMap services
+Removed: GoogleApiClient, GoogleApis, PlacesApi, RoutesApi, GeolocationApi, play-services-maps, MAPS_API_KEY (gradle + manifest).
+Added: HttpJson, PhotonApi, OverpassApi, OsrmApi, IpLocationApi, OpenApis, OsmMap (osmdroid helpers), osmdroid dependency, OpenApisTest.
+Changed: DormGeoService, LocationHelper, PlaceSuggestAdapter, DormMapController (now osmdroid), DormDetailsActivity, ExploreFragment,
+LandlordAddEditListingActivity. See MAPS_SETUP.md.

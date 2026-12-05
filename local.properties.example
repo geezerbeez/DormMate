@@ -1,2 +1,2 @@
-## Copy these lines into local.properties (which is git-ignored). See MAPS_SETUP.md.
-MAPS_API_KEY=PASTE_YOUR_GOOGLE_API_KEY_HERE
+## Nothing to configure: the dorm map, search, routes and nearby places use free OpenStreetMap services
+## that need no API key. (Android Studio creates local.properties with your SDK path by itself.)

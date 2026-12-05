@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Cache for data that comes from Google (Places / Routes). Saving it means a dorm's landmarks and
- * commute times are fetched once and then work offline, and the Google bill stays small.
+ * Cache for data that comes from the free map services (Photon / Overpass / OSRM). Saving it means a dorm's landmarks and
+ * commute times are fetched once and then work offline, and the free public servers see very little traffic from us.
  * Tables: place_cache, dorm_nearby_spots, dorm_commutes (all created in DatabaseHelper v2).
  */
 public class DormGeoDao {
@@ -93,7 +93,7 @@ public class DormGeoDao {
         return out;
     }
 
-    /** When the spots were last fetched from Google (0 = never / demo data). */
+    /** When the spots were last fetched from Overpass (0 = never / demo data). */
     public long spotsFetchedAt(long dormId) {
         SQLiteDatabase db = helper.getReadableDatabase();
         try (Cursor c = db.rawQuery("SELECT MAX(fetched_at) FROM dorm_nearby_spots WHERE dorm_id = ?",

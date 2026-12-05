@@ -23,27 +23,22 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.PagerSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.gms.maps.CameraUpdateFactory;
-import com.google.android.gms.maps.GoogleMap;
-import com.google.android.gms.maps.GoogleMapOptions;
-import com.google.android.gms.maps.SupportMapFragment;
-import com.google.android.gms.maps.model.BitmapDescriptorFactory;
-import com.google.android.gms.maps.model.LatLng;
-import com.google.android.gms.maps.model.LatLngBounds;
-import com.google.android.gms.maps.model.MarkerOptions;
-import com.google.android.gms.maps.model.Polyline;
-import com.google.android.gms.maps.model.PolylineOptions;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import org.osmdroid.util.GeoPoint;
+import org.osmdroid.views.MapView;
+import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.Polyline;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * View Dormitory Details. Everything except the map, commute times and landmarks comes straight from
- * SQLite and shows instantly; those three are completed in the background (Google Maps, Routes and
- * Places APIs) and cached, so the next visit - even offline - is instant too.
+ * SQLite and shows instantly; those three are completed in the background (OpenStreetMap tiles, OSRM routes and
+ * Overpass landmarks - all free, no API key) and cached, so the next visit - even offline - is instant too.
  */
 public class DormDetailsActivity extends AppCompatActivity {
 
@@ -60,7 +55,7 @@ public class DormDetailsActivity extends AppCompatActivity {
     private Button saveBtn;
 
     // map / commute state
-    private GoogleMap map;
+    private MapView map;
     private Polyline routeLine;
     private DormGeoService.Campus campus;
     private GeoUtils.Mode selectedMode = GeoUtils.Mode.WALK;
@@ -217,11 +212,31 @@ public class DormDetailsActivity extends AppCompatActivity {
     }
 
     private void renderSpots(List<Dorm.Spot> spotsList) {
+        renderSpots(spotsList, false, false);
+    }
+
+    /**
+     * @param finished the lookup is over (so an empty list means "nothing found", not "still looking")
+     * @param failed   the lookup could not reach the server (tap to retry)
+     */
+    private void renderSpots(List<Dorm.Spot> spotsList, boolean finished, boolean failed) {
         LinearLayout spots = findViewById(R.id.spotsContainer);
         spots.removeAllViews();
         if (spotsList.isEmpty()) {
             TextView none = new TextView(this);
-            none.setText(dorm.hasLocation() ? "Looking for places nearby\u2026" : "Nearby places appear once the owner sets the location.");
+            if (!dorm.hasLocation()) {
+                none.setText("Nearby places appear once the owner sets the location.");
+            } else if (!finished) {
+                none.setText("Looking for places nearby\u2026");
+            } else if (failed) {
+                none.setText("Couldn't load nearby places (no connection or the free map server is busy). Tap to try again.");
+                none.setOnClickListener(v -> {
+                    renderSpots(new ArrayList<>(), false, false);   // back to "Looking for places nearby..."
+                    loadSpotsInBackground();
+                });
+            } else {
+                none.setText("No landmarks found near this dorm on OpenStreetMap yet.");
+            }
             none.setTextColor(getColor(R.color.inkSoft));
             none.setTextSize(13);
             spots.addView(none);
@@ -311,7 +326,7 @@ public class DormDetailsActivity extends AppCompatActivity {
         }
     }
 
-    // ---- map, commute, landmarks (Google) ----------------------------------------------
+    // ---- map, commute, landmarks (OpenStreetMap) ----------------------------------------------
 
     private void bindMapAndGeo() {
         TextView mapMessage = findViewById(R.id.detailMapMessageTv);
@@ -342,43 +357,26 @@ public class DormDetailsActivity extends AppCompatActivity {
         driveCard.setOnClickListener(v -> selectMode(GeoUtils.Mode.DRIVE));
         highlightMode();
 
-        if (GoogleApis.isConfigured(this)) {
-            // A small, non-interactive "lite" map: marker + route line. Tapping it opens Google Maps.
-            SupportMapFragment mf = SupportMapFragment.newInstance(new GoogleMapOptions().liteMode(true));
-            getSupportFragmentManager().beginTransaction()
-                    .replace(R.id.detailMapHost, mf).commitAllowingStateLoss();
-            mf.getMapAsync(gm -> {
-                map = gm;
-                map.getUiSettings().setMapToolbarEnabled(false);
-                map.setOnMapClickListener(latLng -> openInMaps.onClick(null));
-                drawMap();
-            });
-        } else {
-            // No key: a sample picture plus a short note (the Open-in-Google-Maps link below still works).
-            android.widget.FrameLayout host = findViewById(R.id.detailMapHost);
-            android.widget.ImageView img = new android.widget.ImageView(this);
-            img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            img.setImageResource(R.drawable.sample_map);
-            img.setContentDescription("Sample map");
-            host.addView(img, new android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
-            float d = getResources().getDisplayMetrics().density;
-            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                    android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
-            lp.bottomMargin = (int) (12 * d);
-            mapMessage.setLayoutParams(lp);
-            mapMessage.setBackgroundResource(R.drawable.bg_photo_scrim);
-            mapMessage.setTextColor(getColor(R.color.white));
-            mapMessage.setPadding((int) (14 * d), (int) (8 * d), (int) (14 * d), (int) (8 * d));
-            mapMessage.setText("Sample map \u2013 live map needs a Google Maps API key.");
-            mapMessage.setVisibility(View.VISIBLE);
-            mapMessage.bringToFront();
-        }
+        // A small map: dorm + campus markers and the route line. It is not interactive (so the page
+        // still scrolls); tapping it opens the phone's maps app.
+        android.widget.FrameLayout host = findViewById(R.id.detailMapHost);
+        map = OsmMap.create(this);
+        map.setMultiTouchControls(false);
+        map.setOnTouchListener((v, e) -> true);   // ignore touches: the click catcher below handles taps
+        host.addView(map, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        View clickCatcher = new View(this);   // lets a swipe scroll the page, a tap open Maps
+        clickCatcher.setOnClickListener(openInMaps);
+        host.addView(clickCatcher, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        mapMessage.setVisibility(View.GONE);
+        drawMap();
 
-        // Network work, off the main thread.
+        // Network work, off the main thread. Landmarks run on their own thread so a slow campus lookup or
+        // route request can never keep "Looking for places nearby" waiting.
+        loadSpotsInBackground();
         final android.content.Context app = getApplicationContext();
         Async.io(() -> {
             // 1) the student's real campus position (the default campus is used until this resolves)
@@ -398,11 +396,17 @@ public class DormDetailsActivity extends AppCompatActivity {
                 showCommute(mode, commute);
                 if (mode == selectedMode) drawRoute();
             }));
-            // 3) landmarks around the dorm
-            List<Dorm.Spot> spots = DormGeoService.loadNearbySpots(app, dorm);
+        });
+    }
+
+    /** Landmarks around the dorm (cache, else Overpass). Also used by the tap-to-retry message. */
+    private void loadSpotsInBackground() {
+        final android.content.Context app = getApplicationContext();
+        Async.io(() -> {
+            DormGeoService.NearbyResult r = DormGeoService.loadNearby(app, dorm);
             Async.main(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                renderSpots(spots);
+                renderSpots(r.spots, true, r.failed);
             });
         });
     }
@@ -430,7 +434,8 @@ public class DormDetailsActivity extends AppCompatActivity {
         Dorm.Commute c = dorm.getCommute(mode);
         TextView hint = findViewById(R.id.commuteHintTv);
         if (c == null) hint.setText("Loading route\u2026");
-        else if (c.estimated) hint.setText("Estimated from the straight-line distance - Google couldn't give a route for this mode.");
+        else if (c.estimated) hint.setText("Estimated from the straight-line distance" + (mode == GeoUtils.Mode.TRANSIT
+                ? " - there is no free public-transit routing, so this is a rough guess." : " - no route was found."));
         else hint.setText(GeoUtils.formatDistance(c.distanceM) + " by " + mode.name().toLowerCase() + " to " + campus.name + ".");
     }
 
@@ -444,46 +449,69 @@ public class DormDetailsActivity extends AppCompatActivity {
     /** Draws the dorm and campus markers, then the selected route. */
     private void drawMap() {
         if (map == null || campus == null) return;
-        map.clear();
+        map.getOverlays().clear();
         routeLine = null;
-        LatLng dormPos = new LatLng(dorm.getLatitude(), dorm.getLongitude());
-        LatLng campusPos = new LatLng(campus.lat, campus.lng);
-        map.addMarker(new MarkerOptions().position(dormPos).title(dorm.getName())
-                .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE)));
-        map.addMarker(new MarkerOptions().position(campusPos).title(campus.name)
-                .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)));
+        GeoPoint dormPos = new GeoPoint(dorm.getLatitude(), dorm.getLongitude());
+        GeoPoint campusPos = new GeoPoint(campus.lat, campus.lng);
 
-        View host = findViewById(R.id.detailMapHost);
-        LatLngBounds bounds = new LatLngBounds.Builder().include(dormPos).include(campusPos).build();
-        try {
-            if (host.getWidth() > 0 && host.getHeight() > 0) {
-                map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, host.getWidth(), host.getHeight(), 80));
-            } else {
-                map.moveCamera(CameraUpdateFactory.newLatLngZoom(dormPos, 14f));
-            }
-        } catch (IllegalStateException e) {
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(dormPos, 14f));
-        }
+        Marker dormMarker = new Marker(map);
+        dormMarker.setPosition(dormPos);
+        dormMarker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
+        dormMarker.setTitle(dorm.getName());
+        dormMarker.setIcon(OsmMap.dot(this, 0xFFED6445));
+        Marker campusMarker = new Marker(map);
+        campusMarker.setPosition(campusPos);
+        campusMarker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
+        campusMarker.setTitle(campus.name);
+        campusMarker.setIcon(OsmMap.dot(this, 0xFF2F80ED));
+        map.getOverlays().add(dormMarker);
+        map.getOverlays().add(campusMarker);
+
         drawRoute();
+        OsmMap.fit(map, OsmMap.points(dormPos.getLatitude(), dormPos.getLongitude(),
+                campusPos.getLatitude(), campusPos.getLongitude()));
+        map.invalidate();
     }
 
     private void drawRoute() {
         if (map == null || campus == null) return;
         if (routeLine != null) {
-            routeLine.remove();
+            map.getOverlays().remove(routeLine);
             routeLine = null;
         }
         Dorm.Commute c = dorm.getCommute(selectedMode);
-        List<LatLng> points = new ArrayList<>();
+        List<GeoPoint> points = new ArrayList<>();
         boolean real = c != null && !c.estimated && !c.polyline.isEmpty();
         if (real) {
-            for (GeoUtils.GeoPoint p : GeoUtils.decodePolyline(c.polyline)) points.add(new LatLng(p.lat, p.lng));
+            for (GeoUtils.GeoPoint p : GeoUtils.decodePolyline(c.polyline)) points.add(new GeoPoint(p.lat, p.lng));
         }
         if (points.isEmpty()) {   // no real route yet: a plain straight line between the two pins
-            points.add(new LatLng(dorm.getLatitude(), dorm.getLongitude()));
-            points.add(new LatLng(campus.lat, campus.lng));
+            points.add(new GeoPoint(dorm.getLatitude(), dorm.getLongitude()));
+            points.add(new GeoPoint(campus.lat, campus.lng));
         }
-        routeLine = map.addPolyline(new PolylineOptions().addAll(points).width(10f)
-                .color(real ? 0xFFED6445 : 0x88888888));
+        routeLine = new Polyline();
+        routeLine.setPoints(points);
+        routeLine.getOutlinePaint().setColor(real ? 0xFFED6445 : 0x88888888);
+        routeLine.getOutlinePaint().setStrokeWidth(10f);
+        map.getOverlays().add(0, routeLine);   // under the markers
+        map.invalidate();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (map != null) map.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        if (map != null) map.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (map != null) map.onDetach();
+        super.onDestroy();
     }
 }

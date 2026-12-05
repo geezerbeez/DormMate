@@ -16,7 +16,7 @@ import com.itismob.s02.group9.mco.dormmate.GeoUtils.GeoPoint;
 /**
  * "Where is the user right now?" Two sources, best first:
  *  1. The phone's own location (Google Play services), if the user allowed location permission.
- *  2. Google's Geolocation API (IP-based, city-level) if that is not available.
+ *  2. A free IP-address lookup (city-level, no key) if that is not available.
  * The callback always runs on the main thread; the point is null if neither worked.
  */
 public final class LocationHelper {
@@ -54,15 +54,11 @@ public final class LocationHelper {
     }
 
     private static void approximate(Context app, Callback callback) {
-        if (!GoogleApis.isConfigured(app)) {
-            Async.main(() -> callback.onLocation(null, false));
-            return;
-        }
         Async.io(() -> {
             GeoPoint p = null;
             try {
-                p = GoogleApis.geolocation(app).approximateLocation();
-            } catch (GoogleApiClient.ApiException ignored) { }
+                p = OpenApis.ipLocation().approximateLocation();
+            } catch (HttpJson.ApiException ignored) { }
             final GeoPoint result = p;
             Async.main(() -> callback.onLocation(result, false));
         });

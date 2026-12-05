@@ -4,7 +4,7 @@ import android.content.Context;
 import android.util.Log;
 
 import com.itismob.s02.group9.mco.dormmate.GeoUtils.Mode;
-import com.itismob.s02.group9.mco.dormmate.GoogleApiClient.ApiException;
+import com.itismob.s02.group9.mco.dormmate.HttpJson.ApiException;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,9 +14,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Glue between the Google APIs and the SQLite cache. Pattern everywhere: use the cached value if it is
- * fresh, otherwise ask Google, save the answer, and fall back to a clearly-marked estimate if Google
- * is unreachable (no key, no internet, quota...). Methods marked BLOCKING must run off the main thread
+ * Glue between the free OpenStreetMap services (Photon, Overpass, OSRM - see OpenApis) and the SQLite cache.
+ * Pattern everywhere: use the cached value if it is fresh, otherwise ask the service, save the answer, and
+ * fall back to a clearly-marked estimate if it is unreachable (no internet, rate limit...). Methods marked BLOCKING must run off the main thread
  * (see Async.io).
  */
 public final class DormGeoService {
@@ -44,7 +44,7 @@ public final class DormGeoService {
         }
     }
 
-    /** Used when the student has no university on their profile, or Google cannot find it. */
+    /** Used when the student has no university on their profile, or it cannot be found. */
     public static final Campus DEFAULT_CAMPUS =
             new Campus("De La Salle University", "campus:default", 14.5648, 120.9932, true);
 
@@ -67,22 +67,20 @@ public final class DormGeoService {
         DormGeoDao.CachedPlace cached = new DormGeoDao(app).findPlace(key);
         if (cached != null) return new Campus(name, key, cached.lat, cached.lng, false);
 
-        if (GoogleApis.isConfigured(app)) {
-            synchronized (RESOLVING) {
-                if (!RESOLVING.add(key)) return DEFAULT_CAMPUS;
-            }
-            Async.io(() -> {
-                try {
-                    resolveCampus(app);
-                } finally {
-                    synchronized (RESOLVING) { RESOLVING.remove(key); }
-                }
-            });
+        synchronized (RESOLVING) {
+            if (!RESOLVING.add(key)) return DEFAULT_CAMPUS;
         }
+        Async.io(() -> {
+            try {
+                resolveCampus(app);
+            } finally {
+                synchronized (RESOLVING) { RESOLVING.remove(key); }
+            }
+        });
         return DEFAULT_CAMPUS;
     }
 
-    /** BLOCKING: looks the student's university up with the Places API (once; then cached). */
+    /** BLOCKING: looks the student's university up with Photon (once; then cached). */
     public static Campus resolveCampus(Context ctx) {
         Context app = ctx.getApplicationContext();
         String name = Session.universityName(app);
@@ -94,10 +92,9 @@ public final class DormGeoService {
         if (cached != null) return new Campus(name, key, cached.lat, cached.lng, false);
 
         try {
-            PlacesApi.PlaceInfo p = GoogleApis.places(app).searchText(
-                    name, DEFAULT_CAMPUS.lat, DEFAULT_CAMPUS.lng);
+            PhotonApi.Place p = OpenApis.photon().findFirst(name, DEFAULT_CAMPUS.lat, DEFAULT_CAMPUS.lng);
             if (p != null) {
-                dao.savePlace(key, name, p.address, p.placeId, p.lat, p.lng);
+                dao.savePlace(key, name, p.fullText(), p.id, p.lat, p.lng);
                 return new Campus(name, key, p.lat, p.lng, false);
             }
         } catch (ApiException e) {
@@ -113,9 +110,9 @@ public final class DormGeoService {
     // ---- geocoding (owner side) --------------------------------------------------------
 
     /** BLOCKING: coordinates for a typed address, or null. Used when the owner did not pick an autocomplete suggestion. */
-    public static PlacesApi.PlaceInfo geocodeAddress(Context ctx, String address) {
+    public static PhotonApi.Place geocodeAddress(Context ctx, String address) {
         try {
-            return GoogleApis.places(ctx).searchText(address, DEFAULT_CAMPUS.lat, DEFAULT_CAMPUS.lng);
+            return OpenApis.photon().findFirst(address, DEFAULT_CAMPUS.lat, DEFAULT_CAMPUS.lng);
         } catch (ApiException e) {
             Log.w(TAG, "Could not geocode address: " + e.getMessage());
             return null;
@@ -124,32 +121,56 @@ public final class DormGeoService {
 
     // ---- nearby landmarks --------------------------------------------------------------
 
+    /** Result of a nearby-places lookup. */
+    public static final class NearbyResult {
+        public final List<Dorm.Spot> spots;
+        /** true = the free server could not be reached (so "no places" may just mean "try again"). */
+        public final boolean failed;
+
+        NearbyResult(List<Dorm.Spot> spots, boolean failed) {
+            this.spots = spots;
+            this.failed = failed;
+        }
+    }
+
+    /** Second, wider search used when nothing is found within NEARBY_RADIUS_M (OpenStreetMap is sparse in some areas). */
+    private static final int NEARBY_WIDE_RADIUS_M = 1500;
+
     /**
-     * BLOCKING: landmarks around the dorm. Fresh cache -> cache; otherwise Places API -> saved;
-     * if Google fails -> whatever is saved (possibly the demo data), possibly empty.
+     * BLOCKING: landmarks around the dorm. Fresh cache -> cache; otherwise Overpass -> saved;
+     * if that fails -> whatever is saved (possibly the demo data), possibly empty.
      */
     public static List<Dorm.Spot> loadNearbySpots(Context ctx, Dorm dorm) {
+        return loadNearby(ctx, dorm).spots;
+    }
+
+    /** Same as loadNearbySpots, but also says whether the lookup failed, so the screen can offer a retry. */
+    public static NearbyResult loadNearby(Context ctx, Dorm dorm) {
         Context app = ctx.getApplicationContext();
         DormGeoDao dao = new DormGeoDao(app);
         List<Dorm.Spot> saved = dao.listSpots(dorm.getId());
 
         boolean fresh = !saved.isEmpty()
                 && dao.spotsFetchedAt(dorm.getId()) > System.currentTimeMillis() - SPOTS_TTL_MS;
-        if (fresh || !dorm.hasLocation() || !GoogleApis.isConfigured(app)) return saved;
+        if (fresh || !dorm.hasLocation()) return new NearbyResult(saved, false);
 
         try {
-            List<PlacesApi.NearbySpot> found = GoogleApis.places(app)
-                    .searchNearby(dorm.getLatitude(), dorm.getLongitude(), NEARBY_RADIUS_M);
-            if (found.isEmpty()) return saved;
+            List<OverpassApi.NearbySpot> found = OpenApis.overpass()
+                    .nearby(dorm.getLatitude(), dorm.getLongitude(), NEARBY_RADIUS_M);
+            if (found.isEmpty()) {   // nothing close by: look a bit further before giving up
+                found = OpenApis.overpass()
+                        .nearby(dorm.getLatitude(), dorm.getLongitude(), NEARBY_WIDE_RADIUS_M);
+            }
+            if (found.isEmpty()) return new NearbyResult(saved, false);
             List<Dorm.Spot> spots = new ArrayList<>();
-            for (PlacesApi.NearbySpot s : found) {
+            for (OverpassApi.NearbySpot s : found) {
                 spots.add(new Dorm.Spot(s.name, s.category, s.lat, s.lng, s.distanceM));
             }
             dao.replaceSpots(dorm.getId(), spots, System.currentTimeMillis());
-            return spots;
+            return new NearbyResult(spots, false);
         } catch (ApiException e) {
             Log.w(TAG, "Nearby search failed: " + e.getMessage());
-            return saved;
+            return new NearbyResult(saved, true);
         }
     }
 
@@ -161,8 +182,9 @@ public final class DormGeoService {
     }
 
     /**
-     * BLOCKING: walk / transit / drive from the dorm to the campus. Uses the cache, then the Routes API;
-     * if that fails the result is a rough estimate (Commute.estimated = true).
+     * BLOCKING: walk / transit / drive from the dorm to the campus. Uses the cache, then OSRM (walk + drive only -
+     * OpenStreetMap has no free public-transport router, so TRANSIT is always a rough estimate);
+     * if a route can't be found the result is an estimate too (Commute.estimated = true).
      * A "no route" answer is cached too (as 0 seconds) so we do not pay to ask again.
      */
     public static void loadCommutes(Context ctx, Dorm dorm, Campus campus, CommuteListener listener) {
@@ -171,14 +193,13 @@ public final class DormGeoService {
         DormGeoDao dao = new DormGeoDao(app);
         Map<Mode, Dorm.Commute> cached = dao.listCommutes(dorm.getId(), campus.key, COMMUTE_TTL_MS);
         double straight = GeoUtils.distanceMeters(dorm.getLatitude(), dorm.getLongitude(), campus.lat, campus.lng);
-        boolean canCallApi = GoogleApis.isConfigured(app);
 
         for (Mode mode : Mode.values()) {
             Dorm.Commute c = cached.get(mode);
 
-            if (c == null && canCallApi) {
+            if (c == null && OsrmApi.supports(mode)) {
                 try {
-                    RoutesApi.Route r = GoogleApis.routes(app).computeRoute(
+                    OsrmApi.Route r = OpenApis.osrm().route(
                             dorm.getLatitude(), dorm.getLongitude(), campus.lat, campus.lng, mode);
                     c = r == null ? new Dorm.Commute(0, 0, "", false)
                             : new Dorm.Commute(r.durationSec, r.distanceM, r.polyline, false);
@@ -188,7 +209,7 @@ public final class DormGeoService {
                     c = null;
                 }
             }
-            if (c == null || c.durationSec == 0) {   // none found / Google failed / cached "no route"
+            if (c == null || c.durationSec == 0) {   // none found / service failed / cached "no route" / transit
                 c = new Dorm.Commute(GeoUtils.estimateSeconds(straight, mode), (int) Math.round(straight * 1.3), "", true);
             }
             dorm.setCommute(mode, c);

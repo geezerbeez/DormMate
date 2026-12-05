@@ -1,4 +1,4 @@
-# How to test: accounts, data and the Google key
+# How to test: accounts, data and the map services
 
 ## Where does the data live?
 | What | Where | How to look at it |
@@ -26,16 +26,10 @@ To log in as that owner:
 3. Log in with that email/password -> you land on **My Listings**.
 (If you can't open the Firebase console, ask whoever created the project to add you under Project settings -> Users and permissions.)
 
-## Google key: what works without it
-Works with no key: all listing / filter / search-by-text / saved / owner add-edit-delete / inquiries / photos, "Near me"
-with the phone's GPS, distances (straight-line), estimated commute times (shown as `~12 min`), the 6 sample dorms' landmarks.
-Needs the key: live map markers, place-name autocomplete, real route times and route lines, refreshed nearby landmarks,
-and putting a *new* owner listing on the map. Without a key the map screens show a sample picture with a note.
+## Map services: nothing to set up
+The map, place search, routes and nearby landmarks use free OpenStreetMap-based services that need **no API key, no account and no billing**
+(see MAPS_SETUP.md). You only need an internet connection. With no internet the app still works from saved data:
+cached routes / landmarks, straight-line distances, and estimated commute times shown as `~12 min`.
 
 ## Handing the project to a teacher
-- Easiest: send them an **APK** built on your machine with your key (Build -> Build APK). The key is inside the APK and the app is signed
-  with your debug keystore, so a key restricted to your package + your SHA-1 works on their phone.
-- If they open the *project* in Android Studio, the key is not there (local.properties is git-ignored) and their debug SHA-1 is different.
-  Send a separate **grading key** privately (never in a public repo): restrict it to the 4 APIs only, set low daily quotas + a budget alert,
-  delete it after grading. They put it in local.properties as `MAPS_API_KEY=...`.
-- With no key at all the app still runs and demos everything above.
+Just send the project or an APK. There is no key to hide or hand over. Make sure the phone / emulator has internet for the first view of each dorm.
