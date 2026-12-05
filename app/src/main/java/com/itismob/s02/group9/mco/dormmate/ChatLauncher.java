@@ -9,7 +9,6 @@ public final class ChatLauncher {
     private ChatLauncher() {}
 
     public static void openChatWith(Activity from, Roommate roommate) {
-        // One chat per pair of users; reopens the existing one if it is already there.
         Conversation chat = ChatStore.get(from).openChatWith(roommate);
 
         // Put the Messages tab underneath so Back from the chat lands there.

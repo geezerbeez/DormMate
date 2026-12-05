@@ -48,8 +48,6 @@ public class UsersDao {
                 "id = ?", new String[]{String.valueOf(userId)});
     }
 
-    // Returns users.id for this firebase uid, creating a STUDENT row the first time.
-    // Lets the mock roommates ("user_002", ...) and the logged-in user have real ids.
     public long getOrCreateByFirebaseUid(String firebaseUid, String firstName, String lastName) {
         SQLiteDatabase db = helper.getWritableDatabase();
         Cursor cursor = db.query(DatabaseHelper.TABLE_USERS, new String[]{"id"},

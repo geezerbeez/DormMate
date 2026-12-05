@@ -6,9 +6,6 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 public class ChatDao {
-    // One row per conversation, seen from the viewer's side. Placeholders: 4x viewer id.
-    // Columns: id, created_at, my_slot, partner_id, firebase_uid, first_name, last_name, phone,
-    //          last_message, last_sent_at, last_sender_slot, unread_count
     private static final String INBOX_SQL =
             "SELECT c.id, c.created_at, "
             + "CASE WHEN c.user_one_id = ? THEN 1 ELSE 2 END AS my_slot, "
@@ -58,19 +55,21 @@ public class ChatDao {
         }
     }
 
-    // Inbox: one row per conversation with the other person's name, the last message
-    // and the unread count. Newest activity first
     public Cursor listConversations(long userId) {
         SQLiteDatabase db = helper.getReadableDatabase();
-        String sql = INBOX_SQL
-                + " ORDER BY COALESCE(m.sent_at, c.created_at) DESC, c.id DESC";
-        return db.rawQuery(sql, idArgs(userId, null));
-    }
-
-    // Same row as the inbox, for one conversation. Empty cursor if userId is not in it
-    public Cursor getConversationRow(long conversationId, long userId) {
-        SQLiteDatabase db = helper.getReadableDatabase();
-        return db.rawQuery(INBOX_SQL + " AND c.id = ?", idArgs(userId, conversationId));
+        String id = String.valueOf(userId);
+        String sql = "SELECT c.id, c.created_at, "
+                + "u.id AS partner_id, u.first_name, u.last_name, u.cover_key, "
+                + "m.body AS last_message, m.sent_at AS last_sent_at "
+                + "FROM conversations c "
+                + "JOIN users u ON u.id = CASE WHEN c.user_one_id = ? "
+                + "THEN c.user_two_id ELSE c.user_one_id END "
+                + "LEFT JOIN messages m ON m.id = ("
+                + "SELECT id FROM messages WHERE conversation_id = c.id "
+                + "ORDER BY sent_at DESC, id DESC LIMIT 1) "
+                + "WHERE c.user_one_id = ? OR c.user_two_id = ? "
+                + "ORDER BY COALESCE(m.sent_at, c.created_at) DESC, c.id DESC";
+        return db.rawQuery(sql, new String[]{id, id, id});
     }
 
     // Saves a message from senderId. Throws if senderId is not in this conversation
@@ -128,20 +127,6 @@ public class ChatDao {
         } finally {
             cursor.close();
         }
-    }
-
-    // 1 if the user is user_one of the conversation, 2 if user_two. Throws if not in it
-    public int getSlot(long conversationId, long userId) {
-        return getSlot(helper.getReadableDatabase(), conversationId, userId);
-    }
-
-
-    private String[] idArgs(long userId, Long conversationId) {
-        String id = String.valueOf(userId);
-        if (conversationId == null) {
-            return new String[]{id, id, id, id, id};
-        }
-        return new String[]{id, id, id, id, id, String.valueOf(conversationId)};
     }
 
     // Returns the conversation id, or -1 if the two users have no chat yet
