@@ -5,22 +5,50 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * A dormitory / condo / bedspace listing.
- * For now this is plain in-memory data (see DormRepository). Later this class can be
- * mapped 1:1 to a Firebase document.
+ * A dormitory / condo / bedspace listing, as the screens see it.
+ * Built by DormRepository from the dorms_listings table (+ photos, amenities, rules, cached API data).
  */
 public class Dorm {
 
     public enum Status { ACTIVE, FULL, HIDDEN }
 
-    /** A nearby landmark shown on the details page (Places API later). */
+    /** A nearby landmark (from the Places API, cached in dorm_nearby_spots). */
     public static class Spot {
         public final String name;
-        public final String distance;
+        public final String category;   // transit | food | shop | health | other
+        public final double lat;        // NaN when unknown
+        public final double lng;
+        public final int distanceM;
 
-        public Spot(String name, String distance) {
+        public Spot(String name, String category, double lat, double lng, int distanceM) {
             this.name = name;
-            this.distance = distance;
+            this.category = category;
+            this.lat = lat;
+            this.lng = lng;
+            this.distanceM = distanceM;
+        }
+
+        public String getDistanceLabel() {
+            return GeoUtils.walkingLabel(distanceM);
+        }
+    }
+
+    /** Travel time from the dorm to the campus for one mode (Routes API, cached in dorm_commutes). */
+    public static class Commute {
+        public final int durationSec;
+        public final int distanceM;
+        public final String polyline;     // encoded; may be empty
+        public final boolean estimated;   // true = rough guess from straight-line distance, not a real route
+
+        public Commute(int durationSec, int distanceM, String polyline, boolean estimated) {
+            this.durationSec = durationSec;
+            this.distanceM = distanceM;
+            this.polyline = polyline == null ? "" : polyline;
+            this.estimated = estimated;
+        }
+
+        public String getLabel() {
+            return (estimated ? "~" : "") + GeoUtils.formatDuration(durationSec);
         }
     }
 
@@ -28,12 +56,13 @@ public class Dorm {
     public static final String TYPE_SHARED = "Shared";
     public static final String TYPE_BEDSPACE = "Bedspace";
 
-    private String id;
-    private String name;
-    private String address;
-    private String description;
+    private long id;
+    private long ownerId;
+    private String name = "";
+    private String address = "";
+    private String description = "";
     private String roomType = TYPE_SOLO;
-    private int price;          // per month
+    private int price;
     private int deposit;
     private int advanceMonths = 1;
     private String lease = "6 - 12 mo";
@@ -42,56 +71,83 @@ public class Dorm {
     private int roommates;
     private int beds = 1;
     private int baths = 1;
-    private double distanceKm;
-    private String walkTime = "-";
-    private String transitTime = "-";
-    private String driveTime = "-";
+    private double latitude = Double.NaN;
+    private double longitude = Double.NaN;
+    private String placeId;
     private String contactName = "";
     private String contactPhone = "";
     private String contactEmail = "";
     private Status status = Status.ACTIVE;
     private boolean saved;
     private int inquiries;
-    private List<Integer> photos = new ArrayList<>();
+
+    // filled in by the repository for the current search / viewer
+    private double distanceKm = Double.NaN;
+    private String distanceRef = "to campus";
+
+    private List<String> photoKeys = new ArrayList<>();
     private List<String> amenities = new ArrayList<>();
     private List<String> houseRules = new ArrayList<>();
     private List<Spot> nearbySpots = new ArrayList<>();
+    private Commute walk, transit, drive;
 
     public Dorm() { }
 
-    // ---- helpers -----------------------------------------------------------------------
+    // ---- display helpers ---------------------------------------------------------------
 
     public static String formatPeso(int amount) {
         return String.format(Locale.US, "\u20B1%,d", amount);
-    }
-
-    public void setContact(String name, String phone, String email) {
-        this.contactName = name;
-        this.contactPhone = phone;
-        this.contactEmail = email;
     }
 
     public String getPriceLabel() {
         return formatPeso(price);
     }
 
+    public boolean hasLocation() {
+        return GeoUtils.isValid(latitude, longitude);
+    }
+
+    /** "0.4 km to campus" / "1.2 km from you" / "Distance unavailable". */
     public String getDistanceLabel() {
-        return String.format(Locale.US, "%.1f km to campus", distanceKm);
+        if (Double.isNaN(distanceKm)) return hasLocation() ? "Distance unavailable" : "Location not set";
+        return String.format(Locale.US, "%.1f km %s", distanceKm, distanceRef);
     }
 
     public String getSlotsLabel() {
-        if (availableSlots <= 0) return "Fully occupied";
+        if (availableSlots <= 0 || status == Status.FULL) return "Fully occupied";
         return availableSlots + (availableSlots == 1 ? " slot left" : " slots left");
     }
 
-    public int getCoverPhoto() {
-        return photos.isEmpty() ? R.drawable.dorm_photo_1 : photos.get(0);
+    public boolean isFull() {
+        return status == Status.FULL || availableSlots <= 0;
+    }
+
+    public String getCoverPhotoKey() {
+        return photoKeys.isEmpty() ? null : photoKeys.get(0);
+    }
+
+    public Commute getCommute(GeoUtils.Mode mode) {
+        switch (mode) {
+            case WALK: return walk;
+            case TRANSIT: return transit;
+            default: return drive;
+        }
+    }
+
+    public void setCommute(GeoUtils.Mode mode, Commute c) {
+        switch (mode) {
+            case WALK: walk = c; break;
+            case TRANSIT: transit = c; break;
+            default: drive = c; break;
+        }
     }
 
     // ---- getters / setters -------------------------------------------------------------
 
-    public String getId() { return id; }
-    public void setId(String id) { this.id = id; }
+    public long getId() { return id; }
+    public void setId(long id) { this.id = id; }
+    public long getOwnerId() { return ownerId; }
+    public void setOwnerId(long ownerId) { this.ownerId = ownerId; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public String getAddress() { return address; }
@@ -118,28 +174,30 @@ public class Dorm {
     public void setBeds(int beds) { this.beds = beds; }
     public int getBaths() { return baths; }
     public void setBaths(int baths) { this.baths = baths; }
-    public double getDistanceKm() { return distanceKm; }
-    public void setDistanceKm(double distanceKm) { this.distanceKm = distanceKm; }
-    public String getWalkTime() { return walkTime; }
-    public void setWalkTime(String walkTime) { this.walkTime = walkTime; }
-    public String getTransitTime() { return transitTime; }
-    public void setTransitTime(String transitTime) { this.transitTime = transitTime; }
-    public String getDriveTime() { return driveTime; }
-    public void setDriveTime(String driveTime) { this.driveTime = driveTime; }
+    public double getLatitude() { return latitude; }
+    public double getLongitude() { return longitude; }
+    public void setLocation(double latitude, double longitude) { this.latitude = latitude; this.longitude = longitude; }
+    public void clearLocation() { this.latitude = Double.NaN; this.longitude = Double.NaN; }
+    public String getPlaceId() { return placeId; }
+    public void setPlaceId(String placeId) { this.placeId = placeId; }
     public String getContactName() { return contactName; }
-    public void setContactName(String contactName) { this.contactName = contactName; }
     public String getContactPhone() { return contactPhone; }
-    public void setContactPhone(String contactPhone) { this.contactPhone = contactPhone; }
     public String getContactEmail() { return contactEmail; }
-    public void setContactEmail(String contactEmail) { this.contactEmail = contactEmail; }
+    public void setContact(String name, String phone, String email) {
+        this.contactName = name == null ? "" : name;
+        this.contactPhone = phone == null ? "" : phone;
+        this.contactEmail = email == null ? "" : email;
+    }
     public Status getStatus() { return status; }
     public void setStatus(Status status) { this.status = status; }
     public boolean isSaved() { return saved; }
     public void setSaved(boolean saved) { this.saved = saved; }
     public int getInquiries() { return inquiries; }
     public void setInquiries(int inquiries) { this.inquiries = inquiries; }
-    public List<Integer> getPhotos() { return photos; }
-    public void setPhotos(List<Integer> photos) { this.photos = photos; }
+    public double getDistanceKm() { return distanceKm; }
+    public void setDistance(double km, String ref) { this.distanceKm = km; this.distanceRef = ref; }
+    public List<String> getPhotoKeys() { return photoKeys; }
+    public void setPhotoKeys(List<String> photoKeys) { this.photoKeys = photoKeys; }
     public List<String> getAmenities() { return amenities; }
     public void setAmenities(List<String> amenities) { this.amenities = amenities; }
     public List<String> getHouseRules() { return houseRules; }

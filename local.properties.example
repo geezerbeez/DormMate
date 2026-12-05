@@ -1,0 +1,2 @@
+## Copy these lines into local.properties (which is git-ignored). See MAPS_SETUP.md.
+MAPS_API_KEY=PASTE_YOUR_GOOGLE_API_KEY_HERE

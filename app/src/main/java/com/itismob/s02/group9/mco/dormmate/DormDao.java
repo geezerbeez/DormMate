@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase;
 
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 public class DormDao {
@@ -221,6 +222,99 @@ public class DormDao {
         }
     }
 
+    // ---------------------------------------------------------------------------------
+    // Added for the Explore screen (filters, saved-only, amenities) and the map
+    // ---------------------------------------------------------------------------------
 
+    /**
+     * Explore search. Hidden listings never show up. Full ones are listed last.
+     * Pass null for text / roomType, 0 / Integer.MAX_VALUE for open price ends, an empty list for no
+     * amenity filter, and savedByUserId = 0 to include every dorm (not just that user's saved ones).
+     */
+    public Cursor searchListings(String searchText, String roomType, int minPrice, int maxPrice,
+                                 List<String> amenities, long savedByUserId) {
+        SQLiteDatabase db = helper.getReadableDatabase();
+
+        List<String> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT d.* FROM dorms_listings d ");
+        if (savedByUserId > 0) {
+            sql.append("JOIN saved_dorms s ON s.dorm_id = d.id AND s.user_id = ? ");
+            args.add(String.valueOf(savedByUserId));
+        }
+        sql.append("WHERE d.availability_override <> 'HIDDEN' AND d.monthly_price BETWEEN ? AND ? ");
+        args.add(String.valueOf(minPrice));
+        args.add(String.valueOf(maxPrice));
+
+        if (searchText != null && !searchText.trim().isEmpty()) {
+            sql.append("AND (d.name LIKE ? ESCAPE '\\' OR d.address LIKE ? ESCAPE '\\') ");
+            String like = "%" + escapeLike(searchText.trim()) + "%";
+            args.add(like);
+            args.add(like);
+        }
+        if (roomType != null) {
+            sql.append("AND d.room_type = ? ");
+            args.add(roomType);
+        }
+        if (amenities != null) {
+            for (String a : amenities) {
+                sql.append("AND EXISTS (SELECT 1 FROM dorm_amenities am WHERE am.dorm_id = d.id "
+                        + "AND am.amenity_name = ? COLLATE NOCASE) ");
+                args.add(a);
+            }
+        }
+        sql.append("ORDER BY (d.availability_override = 'FULL' OR d.available_slots = 0), d.monthly_price, d.id");
+        return db.rawQuery(sql.toString(), args.toArray(new String[0]));
+    }
+
+    /** One row per dorm: (dorm_id, image_key) for its first photo. */
+    public Cursor listCoverPhotos(Collection<Long> dormIds) {
+        SQLiteDatabase db = helper.getReadableDatabase();
+        if (dormIds.isEmpty()) {
+            return db.rawQuery("SELECT dorm_id, image_key FROM dorm_photos WHERE 0", null);
+        }
+        StringBuilder in = new StringBuilder();
+        List<String> args = new ArrayList<>();
+        for (Long id : dormIds) {
+            if (in.length() > 0) in.append(',');
+            in.append('?');
+            args.add(String.valueOf(id));
+        }
+        return db.rawQuery("SELECT dorm_id, image_key FROM dorm_photos WHERE position = 0 AND dorm_id IN ("
+                + in + ")", args.toArray(new String[0]));
+    }
+
+    /** Sets the map position of a listing. Returns false if it does not exist / is not this owner's. */
+    public boolean updateLocation(long dormId, long ownerId, Double lat, Double lng, String placeId) {
+        ContentValues values = new ContentValues();
+        if (lat == null || lng == null) {
+            values.putNull(DatabaseHelper.COL_LATITUDE);
+            values.putNull(DatabaseHelper.COL_LONGITUDE);
+        } else {
+            values.put(DatabaseHelper.COL_LATITUDE, lat);
+            values.put(DatabaseHelper.COL_LONGITUDE, lng);
+        }
+        if (placeId == null) values.putNull(DatabaseHelper.COL_PLACE_ID);
+        else values.put(DatabaseHelper.COL_PLACE_ID, placeId);
+        return updateListingColumns(dormId, ownerId, values);
+    }
+
+    /** Same as updateLocation but without the owner check - for the background job that geocodes a saved listing. */
+    public boolean setLocationInternal(long dormId, double lat, double lng) {
+        ContentValues values = new ContentValues();
+        values.put(DatabaseHelper.COL_LATITUDE, lat);
+        values.put(DatabaseHelper.COL_LONGITUDE, lng);
+        SQLiteDatabase db = helper.getWritableDatabase();
+        return db.update(DatabaseHelper.TABLE_DORM_LISTINGS, values, "id = ?",
+                new String[]{String.valueOf(dormId)}) > 0;
+    }
+
+    public int countAll() {
+        SQLiteDatabase db = helper.getReadableDatabase();
+        return (int) android.database.DatabaseUtils.queryNumEntries(db, DatabaseHelper.TABLE_DORM_LISTINGS);
+    }
+
+    private static String escapeLike(String s) {
+        return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
 
 }
