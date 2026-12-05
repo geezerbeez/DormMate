@@ -43,7 +43,7 @@ public class ChatActivity extends AppCompatActivity {
             return insets;
         });
 
-        store = ChatStore.get();
+        store = ChatStore.get(this);
         conversationId = getIntent().getStringExtra(EXTRA_CONVERSATION_ID);
         Conversation conversation = conversationId == null ? null : store.getConversation(conversationId);
         if (conversation == null) {

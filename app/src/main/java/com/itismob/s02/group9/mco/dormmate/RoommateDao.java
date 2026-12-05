@@ -68,6 +68,18 @@ public class RoommateDao {
         return db.rawQuery(sql, new String[]{id, id});
     }
 
+    // Students this student passed on earlier (shown again when the swipe deck runs out).
+    public Cursor listPassed(long studentId) {
+        SQLiteDatabase db = helper.getReadableDatabase();
+        String sql = "SELECT u.*, p.* "
+                + "FROM users u "
+                + "JOIN student_profiles p ON p.user_id = u.id "
+                + "JOIN roommate_decisions d ON d.target_id = u.id "
+                + "WHERE d.student_id = ? AND d.decision = 'PASS' "
+                + "ORDER BY d.decided_at DESC";
+        return db.rawQuery(sql, new String[]{String.valueOf(studentId)});
+    }
+
     // The people this student matched with, newest first.
     public Cursor listMatches(long studentId) {
         SQLiteDatabase db = helper.getReadableDatabase();

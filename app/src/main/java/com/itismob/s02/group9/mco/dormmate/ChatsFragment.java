@@ -67,7 +67,7 @@ public class ChatsFragment extends Fragment {
     }
 
     private void refresh() {
-        List<Conversation> all = ChatStore.get().getConversations();
+        List<Conversation> all = ChatStore.get(requireContext()).getConversations();
         activeAdapter.setItems(all);
 
         List<Conversation> shown = new ArrayList<>();

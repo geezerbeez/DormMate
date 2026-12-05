@@ -16,14 +16,16 @@ import java.util.List;
 /** Card list used on the Explore page. */
 public class DormAdapter extends RecyclerView.Adapter<DormAdapter.DormViewHolder> {
 
-    public interface OnDormClickListener {
+    public interface Listener {
         void onDormClick(Dorm dorm);
+        /** The heart was tapped; the dorm's saved flag has already been flipped. Persist it. */
+        void onSaveToggled(Dorm dorm);
     }
 
     private final List<Dorm> items = new ArrayList<>();
-    private final OnDormClickListener listener;
+    private final Listener listener;
 
-    public DormAdapter(OnDormClickListener listener) {
+    public DormAdapter(Listener listener) {
         this.listener = listener;
     }
 
@@ -43,20 +45,27 @@ public class DormAdapter extends RecyclerView.Adapter<DormAdapter.DormViewHolder
     @Override
     public void onBindViewHolder(@NonNull DormViewHolder h, int position) {
         Dorm d = items.get(position);
-        h.photo.setImageResource(d.getCoverPhoto());
+        DormImageLoader.load(h.photo, d.getCoverPhotoKey(), 1080);
         h.roomType.setText(d.getRoomType());
         h.name.setText(d.getName());
         h.price.setText(d.getPriceLabel());
         h.address.setText(d.getAddress());
         h.distance.setText(d.getDistanceLabel());
         h.slots.setText(d.getSlotsLabel());
+        styleSlots(h.slots, d.isFull());
         updateHeart(h.save, d.isSaved());
 
         h.save.setOnClickListener(v -> {
             d.setSaved(!d.isSaved());
             updateHeart(h.save, d.isSaved());
+            listener.onSaveToggled(d);
         });
         h.itemView.setOnClickListener(v -> listener.onDormClick(d));
+    }
+
+    private void styleSlots(TextView tv, boolean full) {
+        tv.setBackgroundResource(full ? R.drawable.bg_status_full : R.drawable.bg_status_active);
+        tv.setTextColor(tv.getContext().getColor(full ? R.color.statusOrange : R.color.statusGreen));
     }
 
     private void updateHeart(ImageButton btn, boolean saved) {

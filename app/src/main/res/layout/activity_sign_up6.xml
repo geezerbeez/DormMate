@@ -10,7 +10,7 @@
 
     <View
         android:layout_width="wrap_content"
-        android:layout_height="590dp"
+        android:layout_height="600dp"
         android:layout_gravity="end"
         android:layout_marginTop="200dp"
         android:background="@drawable/continue_shape_signup" />
@@ -31,30 +31,34 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="530dp"
+        android:layout_height="match_parent"
         android:layout_marginTop="200dp"
         android:orientation="vertical"
         android:paddingStart="20dp"
         android:paddingTop="20dp"
         android:paddingEnd="20dp"
-        android:paddingBottom="16dp"
-
-        >
+        android:paddingBottom="24dp">
 
         <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="message about not tolerating\nbullying, etc. just like in other\ndating apps"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="24dp"
+            android:gravity="center"
+            android:text="We believe everyone deserves a safe, welcoming, and respectful living environment.\n\nBullying, harassment, discrimination, hate speech, and any form of disrespectful behavior will not be tolerated.\n\nTreat others with kindness, respect, and understanding as we build a community where everyone feels at home."
             android:textAlignment="center"
-            android:textSize="20sp" />
+            android:textColor="#555555"
+            android:textSize="16sp"
+            android:lineSpacingExtra="6dp"
+            android:fontFamily="sans-serif"
+            android:padding="8dp"/>
 
         <Button
             android:id="@+id/btnAcceptSignUp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom|center"
-            android:layout_marginTop="350dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="12dp"
             android:text="I accept"
             android:textSize="15sp"
             android:paddingStart="100dp"

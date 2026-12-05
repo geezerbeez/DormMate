@@ -3,13 +3,14 @@ package com.itismob.s02.group9.mco.dormmate;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.button.MaterialButton;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,7 @@ public class LandlordListingAdapter extends RecyclerView.Adapter<LandlordListing
         void onToggleVisibility(Dorm dorm);
         void onToggleFull(Dorm dorm);
         void onDelete(Dorm dorm);
+        void onShowInquiries(Dorm dorm);
     }
 
     private final List<Dorm> items = new ArrayList<>();
@@ -48,11 +50,13 @@ public class LandlordListingAdapter extends RecyclerView.Adapter<LandlordListing
     @Override
     public void onBindViewHolder(@NonNull VH h, int position) {
         Dorm d = items.get(position);
-        h.photo.setImageResource(d.getCoverPhoto());
+        DormImageLoader.load(h.photo, d.getCoverPhotoKey(), 400);
         h.name.setText(d.getName());
         h.price.setText(d.getPriceLabel() + " / month");
         h.meta.setText(d.getRoomType() + " \u00B7 " + d.getAvailableSlots() + " of "
-                + d.getTotalSlots() + " slots open \u00B7 " + d.getInquiries() + " inquiries");
+                + d.getTotalSlots() + " slots open \u00B7 " + d.getInquiries()
+                + (d.getInquiries() == 1 ? " inquiry" : " inquiries")
+                + (d.hasLocation() ? "" : " \u00B7 no map location"));
 
         switch (d.getStatus()) {
             case ACTIVE:
@@ -78,6 +82,7 @@ public class LandlordListingAdapter extends RecyclerView.Adapter<LandlordListing
         h.fullBtn.setText(d.getStatus() == Dorm.Status.FULL ? "Reopen" : "Mark full");
 
         h.itemView.setOnClickListener(v -> actions.onPreview(d));
+        h.meta.setOnClickListener(v -> actions.onShowInquiries(d));   // tap the "N inquiries" line
         h.edit.setOnClickListener(v -> actions.onEdit(d));
         h.visibilityBtn.setOnClickListener(v -> actions.onToggleVisibility(d));
         h.fullBtn.setOnClickListener(v -> actions.onToggleFull(d));
@@ -92,7 +97,7 @@ public class LandlordListingAdapter extends RecyclerView.Adapter<LandlordListing
     static class VH extends RecyclerView.ViewHolder {
         final ImageView photo;
         final TextView status, name, price, meta;
-        final com.google.android.material.button.MaterialButton edit, visibilityBtn, fullBtn;
+        final MaterialButton edit, visibilityBtn, fullBtn;
         final ImageButton delete;
 
         VH(@NonNull View v) {

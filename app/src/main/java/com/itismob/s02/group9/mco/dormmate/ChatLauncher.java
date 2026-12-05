@@ -9,9 +9,7 @@ public final class ChatLauncher {
     private ChatLauncher() {}
 
     public static void openChatWith(Activity from, Roommate roommate) {
-        // One chat per person, keyed by the roommate id, with their photo attached.
-        Conversation chat = ChatStore.get()
-                .getOrCreateConversation(roommate.id, roommate.name, roommate.photoRes);
+        Conversation chat = ChatStore.get(from).openChatWith(roommate);
 
         // Put the Messages tab underneath so Back from the chat lands there.
         Intent pages = new Intent(from, Pages.class);

@@ -365,18 +365,40 @@
 
                     <com.google.android.material.card.MaterialCardView
                         android:layout_width="match_parent"
-                        android:layout_height="160dp"
+                        android:layout_height="200dp"
                         android:layout_marginTop="10dp"
                         app:cardCornerRadius="12dp"
                         app:cardElevation="0dp">
 
-                        <ImageView
+                        <FrameLayout
+                            android:id="@+id/detailMapHost"
                             android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:contentDescription="Dorm location on map"
-                            android:scaleType="centerCrop"
-                            android:src="@drawable/sample_map" />
+                            android:layout_height="match_parent" />
+
+                        <TextView
+                            android:id="@+id/detailMapMessageTv"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:gravity="center"
+                            android:padding="16dp"
+                            android:textColor="@color/inkSoft"
+                            android:textSize="13sp"
+                            android:visibility="gone" />
                     </com.google.android.material.card.MaterialCardView>
+
+                    <TextView
+                        android:id="@+id/openMapsTv"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="48dp"
+                        android:text="Open in Google Maps"
+                        android:textColor="@color/orange"
+                        android:textStyle="bold" />
 
                     <!-- Commute -->
                     <TextView
@@ -384,6 +406,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="24dp"
+                        android:id="@+id/commuteTitleTv"
                         android:text="Commute to Campus" />
 
                     <LinearLayout
@@ -398,7 +421,10 @@
                             android:layout_weight="1"
                             app:cardBackgroundColor="@color/white"
                             app:cardCornerRadius="12dp"
-                            app:cardElevation="0dp">
+                            app:cardElevation="0dp"
+                            android:id="@+id/walkCard"
+                            android:clickable="true"
+                            android:focusable="true">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -440,7 +466,10 @@
                             android:layout_weight="1"
                             app:cardBackgroundColor="@color/white"
                             app:cardCornerRadius="12dp"
-                            app:cardElevation="0dp">
+                            app:cardElevation="0dp"
+                            android:id="@+id/transitCard"
+                            android:clickable="true"
+                            android:focusable="true">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -482,7 +511,10 @@
                             android:layout_weight="1"
                             app:cardBackgroundColor="@color/white"
                             app:cardCornerRadius="12dp"
-                            app:cardElevation="0dp">
+                            app:cardElevation="0dp"
+                            android:id="@+id/driveCard"
+                            android:clickable="true"
+                            android:focusable="true">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -517,6 +549,15 @@
                             </LinearLayout>
                         </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/commuteHintTv"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Tap Walk, Transit or Drive to see that route on the map."
+                        android:textColor="@color/inkSoft"
+                        android:textSize="12sp" />
 
                     <!-- Nearby -->
                     <TextView
