@@ -78,6 +78,9 @@ public class LogIn extends AppCompatActivity {
         });
 
         mAuth = FirebaseAuth.getInstance();
+
+        // Demo data (6 sample dorms + a demo dorm-owner account). Does nothing once the database has listings.
+        DormSeeder.seedIfNeeded(getApplicationContext());
         usersDao = new UsersDao(this);
 
         loginEmailEtv = findViewById(R.id.loginEmailEtv);

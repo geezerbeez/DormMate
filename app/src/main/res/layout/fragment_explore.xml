@@ -41,6 +41,7 @@
         android:orientation="horizontal">
 
         <LinearLayout
+            android:id="@+id/searchBar"
             android:layout_width="0dp"
             android:layout_height="52dp"
             android:layout_weight="1"
@@ -148,8 +149,44 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Bedspace" />
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/chipSaved"
+                style="@style/Widget.DormMate.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Saved" />
         </com.google.android.material.chip.ChipGroup>
     </HorizontalScrollView>
+
+    <!-- Location row: "Near me" (device location) and the place picked from the search suggestions -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/nearMeChip"
+            style="@style/Widget.DormMate.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checkable="true"
+            android:text="Near me" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/nearPlaceChip"
+            style="@style/Widget.DormMate.Chip.Info"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:maxWidth="240dp"
+            android:visibility="gone"
+            app:closeIconVisible="true" />
+    </LinearLayout>
 
     <!-- Result count + List/Map toggle -->
     <LinearLayout
@@ -218,7 +255,7 @@
             android:paddingEnd="20dp"
             android:paddingBottom="16dp" />
 
-        <!-- Placeholder until the Google Maps API is hooked up -->
+        <!-- Google Map (a SupportMapFragment is added here in code once the API key is set) -->
         <FrameLayout
             android:id="@+id/mapContainer"
             android:layout_width="match_parent"
@@ -232,27 +269,27 @@
                 app:cardCornerRadius="16dp"
                 app:cardElevation="2dp">
 
-                <ImageView
+                <FrameLayout
+                    android:id="@+id/mapHost"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="Map of nearby dormitories"
-                    android:scaleType="centerCrop"
-                    android:src="@drawable/sample_map" />
+                    android:layout_height="match_parent" />
             </com.google.android.material.card.MaterialCardView>
 
             <TextView
+                android:id="@+id/mapMessageTv"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="bottom|center_horizontal"
-                android:layout_marginBottom="16dp"
+                android:layout_gravity="center"
+                android:layout_margin="24dp"
                 android:background="@drawable/bg_photo_scrim"
-                android:paddingStart="14dp"
-                android:paddingTop="8dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="8dp"
-                android:text="Map markers coming soon (Google Maps)"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="10dp"
                 android:textColor="@color/white"
-                android:textSize="13sp" />
+                android:textSize="13sp"
+                android:visibility="gone" />
         </FrameLayout>
 
         <LinearLayout
@@ -265,6 +302,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/emptyTitleTv"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="No dorms match your search"
@@ -273,6 +311,7 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/emptySubTv"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"

@@ -5,7 +5,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 public class DatabaseHelper extends SQLiteOpenHelper {
-    public static final int DB_VERSION = 1;
+    public static final int DB_VERSION = 2;
     public static final String DB_NAME = "dormMate_db.sqlite";
 
     public static final String TABLE_USERS = "users";
@@ -24,6 +24,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String TABLE_SAVED_DORMS = "saved_dorms";
     public static final String TABLE_DORM_INQUIRIES = "dorm_inquiries";
     public static final String TABLE_UNIVERSITIES = "universities";
+
+    // Added in DB version 2 (Google Maps / Places / Routes support)
+    public static final String TABLE_PLACE_CACHE = "place_cache";
+    public static final String TABLE_DORM_NEARBY_SPOTS = "dorm_nearby_spots";
+    public static final String TABLE_DORM_COMMUTES = "dorm_commutes";
 
     //COLUMNS FOR USERS
     public static final String COL_ID = "id";
@@ -157,6 +162,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     public static final String COL_BED_COUNT = "bed_count";
     public static final String COL_BATH_COUNT = "bath_count";
     public static final String COL_AVAILABILITY_OVERRIDE = "availability_override";
+    // Added in DB version 2
+    public static final String COL_LATITUDE = "latitude";
+    public static final String COL_LONGITUDE = "longitude";
+    public static final String COL_PLACE_ID = "place_id";
+    public static final String COL_CONTACT_NAME = "contact_name";
+    public static final String COL_CONTACT_PHONE = "contact_phone";
+    public static final String COL_CONTACT_EMAIL = "contact_email";
     private static final String SQL_CREATE_DORM_LISTINGS =
             "CREATE TABLE " + TABLE_DORM_LISTINGS + " ( " +
                     COL_ID + " INTEGER PRIMARY KEY, " +
@@ -175,7 +187,13 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     COL_BED_COUNT + " INTEGER NOT NULL DEFAULT 1 CHECK (bed_count >= 0), " +
                     COL_BATH_COUNT + " INTEGER NOT NULL DEFAULT 1 CHECK (bath_count >= 0), " +
                     COL_AVAILABILITY_OVERRIDE + " TEXT NOT NULL DEFAULT 'OPEN' " +
-                    "CHECK (availability_override IN ('OPEN', 'FULL', 'HIDDEN')) " +
+                    "CHECK (availability_override IN ('OPEN', 'FULL', 'HIDDEN')), " +
+                    COL_LATITUDE + " REAL, " +
+                    COL_LONGITUDE + " REAL, " +
+                    COL_PLACE_ID + " TEXT, " +
+                    COL_CONTACT_NAME + " TEXT, " +
+                    COL_CONTACT_PHONE + " TEXT, " +
+                    COL_CONTACT_EMAIL + " TEXT " +
                     ");";
 
     //COLUMNS FOR dorm_photos
@@ -242,6 +260,56 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     COL_UNIVERSITY_ACRONYM + " TEXT NOT NULL" +
                     ")";
 
+    //PLACE CACHE (campus / searched places resolved through the Places API, so we only pay for them once)
+    public static final String COL_QUERY_KEY = "query_key";
+    public static final String COL_FETCHED_AT = "fetched_at";
+    private static final String SQL_CREATE_PLACE_CACHE =
+            "CREATE TABLE " + TABLE_PLACE_CACHE + " ( " +
+                    COL_QUERY_KEY + " TEXT PRIMARY KEY, " +
+                    COL_PLACE_ID + " TEXT, " +
+                    COL_NAME + " TEXT, " +
+                    COL_ADDRESS + " TEXT, " +
+                    COL_LATITUDE + " REAL NOT NULL, " +
+                    COL_LONGITUDE + " REAL NOT NULL, " +
+                    COL_FETCHED_AT + " INTEGER NOT NULL " +
+                    ");";
+
+    //NEARBY LANDMARKS around a dorm (Places API nearby search, cached)
+    public static final String COL_CATEGORY = "category";
+    public static final String COL_DISTANCE_M = "distance_m";
+    private static final String SQL_CREATE_DORM_NEARBY_SPOTS =
+            "CREATE TABLE " + TABLE_DORM_NEARBY_SPOTS + " ( " +
+                    COL_DORM_ID + " INTEGER NOT NULL REFERENCES " + TABLE_DORM_LISTINGS + "(id) ON DELETE CASCADE, " +
+                    COL_POSITION + " INTEGER NOT NULL CHECK (position >= 0), " +
+                    COL_NAME + " TEXT NOT NULL, " +
+                    COL_CATEGORY + " TEXT, " +
+                    COL_LATITUDE + " REAL, " +
+                    COL_LONGITUDE + " REAL, " +
+                    COL_DISTANCE_M + " INTEGER NOT NULL CHECK (distance_m >= 0), " +
+                    COL_FETCHED_AT + " INTEGER NOT NULL, " +
+                    "PRIMARY KEY (dorm_id, position) " +
+                    ");";
+
+    //COMMUTE from a dorm to a campus (Routes API, cached per mode)
+    public static final String COL_CAMPUS_KEY = "campus_key";
+    public static final String COL_MODE = "mode";
+    public static final String COL_DURATION_S = "duration_s";
+    public static final String COL_POLYLINE = "polyline";
+    private static final String SQL_CREATE_DORM_COMMUTES =
+            "CREATE TABLE " + TABLE_DORM_COMMUTES + " ( " +
+                    COL_DORM_ID + " INTEGER NOT NULL REFERENCES " + TABLE_DORM_LISTINGS + "(id) ON DELETE CASCADE, " +
+                    COL_CAMPUS_KEY + " TEXT NOT NULL, " +
+                    COL_MODE + " TEXT NOT NULL CHECK (mode IN ('WALK', 'TRANSIT', 'DRIVE')), " +
+                    COL_DURATION_S + " INTEGER NOT NULL CHECK (duration_s >= 0), " +
+                    COL_DISTANCE_M + " INTEGER NOT NULL CHECK (distance_m >= 0), " +
+                    COL_POLYLINE + " TEXT, " +
+                    COL_FETCHED_AT + " INTEGER NOT NULL, " +
+                    "PRIMARY KEY (dorm_id, campus_key, mode) " +
+                    ");";
+
+    private static final String SQL_CREATE_IDX_DORM_OWNER =
+            "CREATE INDEX idx_dorm_listings_owner ON " + TABLE_DORM_LISTINGS + " (" + COL_OWNER_ID + ");";
+
     //FOR MATCHING ROOMMATES
     private static final String SQL_CREATE_ROOMMATE_MATCHES =
             "CREATE VIEW " + VIEW_ROOMMATE_MATCHES + " AS " +
@@ -285,6 +353,10 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL(SQL_CREATE_DORM_RULES);
         db.execSQL(SQL_CREATE_SAVED_DORMS);
         db.execSQL(SQL_CREATE_DORM_INQUIRIES);
+        db.execSQL(SQL_CREATE_PLACE_CACHE);
+        db.execSQL(SQL_CREATE_DORM_NEARBY_SPOTS);
+        db.execSQL(SQL_CREATE_DORM_COMMUTES);
+        db.execSQL(SQL_CREATE_IDX_DORM_OWNER);
         db.execSQL(SQL_CREATE_ROOMMATE_MATCHES);
         db.execSQL(SQL_CREATE_UNIVERSITIES);
         DatabaseSeeder.seed(db);
@@ -292,7 +364,37 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        throw new IllegalStateException(
-                "No migration from version " + oldVersion + " to " + newVersion);
+        if (oldVersion < 1) {
+            throw new IllegalStateException(
+                    "No migration from version " + oldVersion + " to " + newVersion);
+        }
+        // v1 -> v2: map coordinates + contact info on listings, and the three API cache tables.
+        // Existing rows are kept; the new listing columns are simply NULL until the owner edits them.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE " + TABLE_DORM_LISTINGS + " ADD COLUMN " + COL_LATITUDE + " REAL");
+            db.execSQL("ALTER TABLE " + TABLE_DORM_LISTINGS + " ADD COLUMN " + COL_LONGITUDE + " REAL");
+            db.execSQL("ALTER TABLE " + TABLE_DORM_LISTINGS + " ADD COLUMN " + COL_PLACE_ID + " TEXT");
+            db.execSQL("ALTER TABLE " + TABLE_DORM_LISTINGS + " ADD COLUMN " + COL_CONTACT_NAME + " TEXT");
+            db.execSQL("ALTER TABLE " + TABLE_DORM_LISTINGS + " ADD COLUMN " + COL_CONTACT_PHONE + " TEXT");
+            db.execSQL("ALTER TABLE " + TABLE_DORM_LISTINGS + " ADD COLUMN " + COL_CONTACT_EMAIL + " TEXT");
+            db.execSQL(SQL_CREATE_PLACE_CACHE);
+            db.execSQL(SQL_CREATE_DORM_NEARBY_SPOTS);
+            db.execSQL(SQL_CREATE_DORM_COMMUTES);
+            db.execSQL(SQL_CREATE_IDX_DORM_OWNER);
+
+            // The universities table (and its seed rows) was added to onCreate without a version bump,
+            // so a v1 database created before that has no such table. Add it here if it is missing.
+            if (!tableExists(db, TABLE_UNIVERSITIES)) {
+                db.execSQL(SQL_CREATE_UNIVERSITIES);
+                DatabaseSeeder.seedUniversities(db);
+            }
+        }
+    }
+
+    private static boolean tableExists(SQLiteDatabase db, String table) {
+        try (android.database.Cursor c = db.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", new String[]{table})) {
+            return c.moveToFirst();
+        }
     }
 }

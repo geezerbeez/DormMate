@@ -127,15 +127,29 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:hint="Address / location">
+            android:hint="Address / location (start typing)">
 
-            <com.google.android.material.textfield.TextInputEditText
+            <com.google.android.material.textfield.MaterialAutoCompleteTextView
                 android:id="@+id/addressEtv"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="@color/ink"
-                android:inputType="textPostalAddress" />
+                android:completionThreshold="1"
+                android:dropDownHeight="wrap_content"
+                android:imeOptions="actionNext"
+                android:inputType="textPostalAddress|textMultiLine"
+                android:maxLines="3"
+                android:textColor="@color/ink" />
         </com.google.android.material.textfield.TextInputLayout>
+
+        <TextView
+            android:id="@+id/locationStatusTv"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="4dp"
+            android:text="Pick a suggestion so your dorm shows on the map."
+            android:textColor="@color/inkSoft"
+            android:textSize="12sp" />
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/descTil"
