@@ -14,6 +14,7 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.slider.RangeSlider;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -27,14 +28,16 @@ public class RoommateFilterBottomSheet extends BottomSheetDialogFragment {
     private static final String ARG_FILTER = "current_filter";
 
     private static final List<String> GENDERS =
-            Arrays.asList("Women", "Men");
-    private static final List<String> LOCATIONS =
-            Arrays.asList("Katipunan", "Diliman", "Teachers Village", "Maginhawa");
-    private static final List<String> LIFESTYLE =
-            Arrays.asList("Pet-friendly", "Study-focused", "Early sleeper",
-                    "Night owl", "Tidy", "Non-smoker", "Introvert", "Friendly");
+            Arrays.asList("Female", "Male", "Non-binary");
+    private static final List<String> LOCATIONS = Arrays.asList(
+            "Katipunan · UP Diliman · Teacher's Village",
+            "Taft · Malate · Vito Cruz",
+            "España · Sampaloc · Morayta",
+            "BGC · Guadalupe · Poblacion");
 
-    private ChipGroup genderGroup, locationGroup, lifestyleGroup;
+    private List<String> interestOptions = new ArrayList<>();
+
+    private ChipGroup genderGroup, locationGroup, interestGroup;
     private RangeSlider ageSlider, budgetSlider;
     private TextView ageLabel, budgetLabel;
 
@@ -59,7 +62,11 @@ public class RoommateFilterBottomSheet extends BottomSheetDialogFragment {
 
         genderGroup = view.findViewById(R.id.genderGroup);
         locationGroup = view.findViewById(R.id.locationGroup);
-        lifestyleGroup = view.findViewById(R.id.lifestyleGroup);
+        interestGroup = view.findViewById(R.id.lifestyleGroup);
+
+        for (Interest interest : new InterestDao(requireContext()).loadSignupCatalog()) {
+            interestOptions.add(interest.getName());
+        }
         ageSlider = view.findViewById(R.id.ageSlider);
         budgetSlider = view.findViewById(R.id.budgetSlider);
         ageLabel = view.findViewById(R.id.ageLabel);
@@ -70,7 +77,7 @@ public class RoommateFilterBottomSheet extends BottomSheetDialogFragment {
 
         fillChips(genderGroup, GENDERS, current.genders);
         fillChips(locationGroup, LOCATIONS, current.locations);
-        fillChips(lifestyleGroup, LIFESTYLE, current.lifestyle);
+        fillChips(interestGroup, interestOptions, current.interests);
 
         ageSlider.setValues((float) current.minAge, (float) current.maxAge);
         budgetSlider.setValues((float) current.minBudget, (float) current.maxBudget);
@@ -115,7 +122,7 @@ public class RoommateFilterBottomSheet extends BottomSheetDialogFragment {
     private void resetControls() {
         fillChips(genderGroup, GENDERS, new HashSet<>());
         fillChips(locationGroup, LOCATIONS, new HashSet<>());
-        fillChips(lifestyleGroup, LIFESTYLE, new HashSet<>());
+        fillChips(interestGroup, interestOptions, new HashSet<>());
         ageSlider.setValues((float) RoommateFilter.AGE_MIN, (float) RoommateFilter.AGE_MAX);
         budgetSlider.setValues((float) RoommateFilter.BUDGET_MIN, (float) RoommateFilter.BUDGET_MAX);
         updateLabels();
@@ -125,7 +132,7 @@ public class RoommateFilterBottomSheet extends BottomSheetDialogFragment {
         RoommateFilter filter = new RoommateFilter();
         filter.genders = checkedTexts(genderGroup);
         filter.locations = checkedTexts(locationGroup);
-        filter.lifestyle = checkedTexts(lifestyleGroup);
+        filter.interests = checkedTexts(interestGroup);
         filter.minAge = ageSlider.getValues().get(0).intValue();
         filter.maxAge = ageSlider.getValues().get(1).intValue();
         filter.minBudget = budgetSlider.getValues().get(0).intValue();

@@ -151,7 +151,10 @@ public class StudentProfileDao {
         return c.isNull(i) ? null : c.getInt(i);
     }
 
-    // users.id for the signed-in Firebase account (falls back to demo user id 1)
+    public static final int NO_USER = -1;
+
+    // users.id for the signed-in Firebase account, or NO_USER if nobody is signed in or the account
+    // has no row in the users table. (It used to fall back to the demo user 1, which made the app act as Maya.)
     public int currentUserId() {
         FirebaseUser firebaseUser = FirebaseAuth.getInstance().getCurrentUser();
         if (firebaseUser != null) {
@@ -161,6 +164,6 @@ public class StudentProfileDao {
                 }
             }
         }
-        return 1;
+        return NO_USER;
     }
 }
