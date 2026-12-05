@@ -47,4 +47,24 @@ public class UsersDao {
         return db.delete(DatabaseHelper.TABLE_USERS,
                 "id = ?", new String[]{String.valueOf(userId)});
     }
+
+    public long getOrCreateByFirebaseUid(String firebaseUid, String firstName, String lastName) {
+        SQLiteDatabase db = helper.getWritableDatabase();
+        Cursor cursor = db.query(DatabaseHelper.TABLE_USERS, new String[]{"id"},
+                "firebase_uid = ?", new String[]{firebaseUid}, null, null, null);
+        try {
+            if (cursor.moveToFirst()) {
+                return cursor.getLong(0);
+            }
+        } finally {
+            cursor.close();
+        }
+
+        ContentValues values = new ContentValues();
+        values.put(DatabaseHelper.COL_FIREBASE_UID, firebaseUid);
+        values.put(DatabaseHelper.COL_ROLE, "STUDENT");
+        values.put(DatabaseHelper.COL_FIRST_NAME, firstName);
+        values.put(DatabaseHelper.COL_LAST_NAME, lastName);
+        return db.insertOrThrow(DatabaseHelper.TABLE_USERS, null, values);
+    }
 }

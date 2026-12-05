@@ -4,9 +4,24 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.database.sqlite.SQLiteStatement;
 
 public class ChatDao {
+    private static final String INBOX_SQL =
+            "SELECT c.id, c.created_at, "
+            + "CASE WHEN c.user_one_id = ? THEN 1 ELSE 2 END AS my_slot, "
+            + "u.id AS partner_id, u.firebase_uid, u.first_name, u.last_name, u.phone, "
+            + "m.body AS last_message, m.sent_at AS last_sent_at, m.sender_slot AS last_sender_slot, "
+            + "(SELECT COUNT(*) FROM messages x WHERE x.conversation_id = c.id "
+            + "AND x.read_at IS NULL "
+            + "AND x.sender_slot = CASE WHEN c.user_one_id = ? THEN 2 ELSE 1 END) AS unread_count "
+            + "FROM conversations c "
+            + "JOIN users u ON u.id = CASE WHEN c.user_one_id = ? "
+            + "THEN c.user_two_id ELSE c.user_one_id END "
+            + "LEFT JOIN messages m ON m.id = ("
+            + "SELECT id FROM messages WHERE conversation_id = c.id "
+            + "ORDER BY sent_at DESC, id DESC LIMIT 1) "
+            + "WHERE (c.user_one_id = ? OR c.user_two_id = ?)";
+
     private final DatabaseHelper helper;
     public ChatDao(Context context) {
         helper = DatabaseHelper.getInstance(context);
@@ -14,6 +29,9 @@ public class ChatDao {
 
     // Finds OR Create
     public long getOrCreateConversation(long firstUserId, long secondUserId) {
+        if (firstUserId == secondUserId) {
+            throw new IllegalArgumentException("Cannot chat with yourself");
+        }
         long userOne = Math.min(firstUserId, secondUserId);
         long userTwo = Math.max(firstUserId, secondUserId);
 
@@ -37,8 +55,6 @@ public class ChatDao {
         }
     }
 
-    // Inbox: one row per conversation with the other person's name and the last message
-    // Newest conversation first
     public Cursor listConversations(long userId) {
         SQLiteDatabase db = helper.getReadableDatabase();
         String id = String.valueOf(userId);
@@ -113,7 +129,6 @@ public class ChatDao {
         }
     }
 
-
     // Returns the conversation id, or -1 if the two users have no chat yet
     private long findConversationId(SQLiteDatabase db, long userOne, long userTwo) {
         Cursor cursor = db.query(DatabaseHelper.TABLE_CONVERSATIONS, new String[]{"id"},
@@ -130,8 +145,6 @@ public class ChatDao {
         }
     }
 
-    // 1 if the user is user_one of the conversation, 2 if user_two
-    // Throws if the user is not part of the conversation
     private int getSlot(SQLiteDatabase db, long conversationId, long userId) {
         String id = String.valueOf(userId);
         Cursor cursor = db.query(DatabaseHelper.TABLE_CONVERSATIONS, new String[]{"user_one_id"},
