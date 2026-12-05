@@ -68,7 +68,7 @@ public class SignUp extends AppCompatActivity {
             TimeZone manila = TimeZone.getTimeZone("Asia/Manila");
             Calendar cutoff = Calendar.getInstance(manila);
             Calendar birthDate = Calendar.getInstance(manila);
-            cutoff.add(Calendar.YEAR, -17);
+            cutoff.add(Calendar.YEAR, -18);
 
             try {
                 int year = Integer.parseInt(Year);
@@ -86,7 +86,7 @@ public class SignUp extends AppCompatActivity {
             }
 
             if (birthDate.after(cutoff)) {
-                tvIncorrectDOB.setText("You must be 17+ to use DormMate");
+                tvIncorrectDOB.setText("You must be 18+ to use DormMate");
                 tvIncorrectDOB.setVisibility(View.VISIBLE);
                 return;
             }
