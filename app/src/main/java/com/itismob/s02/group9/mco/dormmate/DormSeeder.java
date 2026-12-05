@@ -20,7 +20,7 @@ import java.util.List;
 public final class DormSeeder {
 
     /** Replace with the Firebase UID of a real Firebase Auth account to log in as the demo landlord. */
-    public static final String DEMO_LANDLORD_FIREBASE_UID = "demo_landlord";
+    public static final String DEMO_LANDLORD_FIREBASE_UID = "I9nOzVmYyuVojRNOp1nWOVtkgof2";
 
     private static final String PLACEHOLDER_UID = "demo_landlord";
     private static final long DEMO_LANDLORD_ROW_ID = 1000;
