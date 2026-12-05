@@ -1,15 +1,22 @@
 package com.itismob.s02.group9.mco.dormmate;
 
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * In-memory sample data shared by the student side (Explore / Details) and the
- * dorm-owner side (My Listings / Add / Edit).
- *
- * TODO: replace with Firebase (Firestore) calls. The rest of the app only talks to this
- * class, so swapping the data source later should not touch the screens.
+ * The one place the screens go to for dorm data. Backed by SQLite (DormDao, SavedDormDao, InquiryDao,
+ * DormGeoDao) - every method here is a quick local query, safe on the main thread. Anything that needs
+ * The map services (OpenStreetMap) live in DormGeoService and runs on a background thread.
  */
 public class DormRepository {
 
@@ -18,175 +25,333 @@ public class DormRepository {
             "Kitchen", "Gym", "Parking", "Elevator"
     };
 
-    private static DormRepository instance;
-    private final List<Dorm> dorms = new ArrayList<>();
-    private int nextId = 100;
+    /** One call / email a student made from a listing (shown to the owner). */
+    public static class Inquiry {
+        public final String studentName;
+        public final String studentPhone;
+        public final String channel;
+        public final long timeMs;
 
-    public static synchronized DormRepository getInstance() {
+        Inquiry(String studentName, String studentPhone, String channel, long timeMs) {
+            this.studentName = studentName;
+            this.studentPhone = studentPhone;
+            this.channel = channel;
+            this.timeMs = timeMs;
+        }
+    }
+
+    private static DormRepository instance;
+
+    private final Context app;
+    private final DormDao dormDao;
+    private final SavedDormDao savedDao;
+    private final InquiryDao inquiryDao;
+    private final DormGeoDao geoDao;
+
+    public static synchronized DormRepository get(Context ctx) {
         if (instance == null) {
-            instance = new DormRepository();
-            instance.seed();
+            instance = new DormRepository(ctx.getApplicationContext());
+            DormSeeder.seedIfNeeded(instance.app);
         }
         return instance;
     }
 
-    private DormRepository() { }
-
-    // ---- queries -----------------------------------------------------------------------
-
-    public List<Dorm> getAll() {
-        return new ArrayList<>(dorms);
+    private DormRepository(Context app) {
+        this.app = app;
+        this.dormDao = new DormDao(app);
+        this.savedDao = new SavedDormDao(app);
+        this.inquiryDao = new InquiryDao(app);
+        this.geoDao = new DormGeoDao(app);
     }
 
-    public List<Dorm> search(DormFilter filter) {
+    // ================================ student side =====================================
+
+    /** Explore list: filtered, with distances, hearts for this user, sorted (by distance if a reference is set). */
+    public List<Dorm> search(DormFilter f, long userId) {
+        int maxPrice = f.maxPrice >= DormFilter.PRICE_MAX ? Integer.MAX_VALUE : f.maxPrice;
+        long savedBy = f.savedOnly ? userId : 0;
+        if (f.savedOnly && userId <= 0) return new ArrayList<>(); // not logged in -> nothing saved
+
         List<Dorm> out = new ArrayList<>();
-        for (Dorm d : dorms) {
-            if (filter.matches(d)) out.add(d);
+        try (Cursor c = dormDao.searchListings(f.query, f.roomType, f.minPrice, maxPrice,
+                new ArrayList<>(f.amenities), savedBy)) {
+            while (c.moveToNext()) out.add(fromRow(c));
+        }
+        attachCoverPhotos(out);
+        attachSaved(out, userId);
+
+        // distance: to the chosen reference, otherwise to the student's campus
+        double refLat, refLng;
+        String refText;
+        if (f.hasReference()) {
+            refLat = f.refLat;
+            refLng = f.refLng;
+            refText = f.refDistanceText != null ? f.refDistanceText : "away";
+        } else {
+            DormGeoService.Campus campus = DormGeoService.campusNow(app);
+            refLat = campus.lat;
+            refLng = campus.lng;
+            refText = "to campus";
+        }
+        for (Dorm d : out) {
+            if (d.hasLocation()) {
+                d.setDistance(GeoUtils.distanceMeters(refLat, refLng, d.getLatitude(), d.getLongitude()) / 1000.0, refText);
+            }
+        }
+
+        if (f.hasReference() && f.radiusKm > 0) {
+            List<Dorm> within = new ArrayList<>();
+            for (Dorm d : out) {
+                if (!Double.isNaN(d.getDistanceKm()) && d.getDistanceKm() <= f.radiusKm) within.add(d);
+            }
+            out = within;
+        }
+        if (f.hasReference()) {
+            Collections.sort(out, new Comparator<Dorm>() {
+                @Override public int compare(Dorm a, Dorm b) {
+                    double da = Double.isNaN(a.getDistanceKm()) ? Double.MAX_VALUE : a.getDistanceKm();
+                    double db = Double.isNaN(b.getDistanceKm()) ? Double.MAX_VALUE : b.getDistanceKm();
+                    return Double.compare(da, db);
+                }
+            });
         }
         return out;
     }
 
-    public Dorm getById(String id) {
-        for (Dorm d : dorms) {
-            if (d.getId().equals(id)) return d;
+    /** Full listing for the details page (cached landmarks / commutes included; no network). Null if it does not exist. */
+    public Dorm getById(long dormId, long userId) {
+        Dorm d;
+        try (Cursor c = dormDao.findById(dormId)) {
+            if (!c.moveToFirst()) return null;
+            d = fromRow(c);
         }
-        return null;
-    }
+        try (Cursor c = dormDao.listPhotos(dormId)) {
+            while (c.moveToNext()) d.getPhotoKeys().add(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_IMAGE_KEY)));
+        }
+        try (Cursor c = dormDao.listAmenities(dormId)) {
+            while (c.moveToNext()) d.getAmenities().add(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_AMENITY_NAME)));
+        }
+        try (Cursor c = dormDao.listRules(dormId)) {
+            while (c.moveToNext()) d.getHouseRules().add(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_RULE_TEXT)));
+        }
+        d.setNearbySpots(geoDao.listSpots(dormId));
+        d.setSaved(userId > 0 && savedDao.isSaved(userId, dormId));
+        d.setInquiries(inquiryDao.countForDorm(dormId));
+        fillContactFromOwner(d);
 
-    // ---- landlord actions --------------------------------------------------------------
-
-    public void add(Dorm d) {
-        d.setId("dorm_" + (nextId++));
-        dorms.add(0, d);
-    }
-
-    public void delete(Dorm d) {
-        dorms.remove(d);
-    }
-
-    // ---- sample data -------------------------------------------------------------------
-
-    private void seed() {
-        Dorm a = base("dorm_1", "1 Bedroom with Skyline View", "SM Green Residences, Taft, Manila",
-                Dorm.TYPE_SOLO, 8500, 8500, 1, "8 - 12 mo", 1, 1, 0.4,
-                new int[]{R.drawable.dorm_photo_1, R.drawable.dorm_photo_7, R.drawable.dorm_photo_5},
-                "Bright 1-bedroom unit on a high floor with a city skyline view. Fully furnished with a bed, "
-                        + "study desk, and wardrobe. Ideal for a student who wants a quiet space close to campus.",
-                new String[]{"WiFi", "Study Area", "24/7 Security", "Gym", "Aircon", "Water"},
-                new String[]{"No smoking inside the unit", "Visitors until 9:00 PM", "Quiet hours 10 PM - 6 AM", "Keep common areas clean"},
-                "5 min", "8 min", "4 min");
-        a.setRoommates(0); a.setBeds(1); a.setBaths(1);
-        a.getNearbySpots().addAll(Arrays.asList(
-                new Dorm.Spot("LRT Vito Cruz Station", "3 minutes walk (250 m)"),
-                new Dorm.Spot("Kuya J Restaurant", "4 minutes walk (300 m)"),
-                new Dorm.Spot("McDonald's Taft", "1 minute walk (60 m)"),
-                new Dorm.Spot("Jollibee Taft", "1 minute walk (80 m)")));
-        a.setContact("Maria Santos", "09171234567", "maria.santos@example.com");
-        a.setInquiries(7); a.setSaved(true);
-
-        Dorm b = base("dorm_2", "Casa Verde Dormitory", "Fidel Reyes St., Malate, Manila",
-                Dorm.TYPE_BEDSPACE, 4200, 4200, 1, "6 - 12 mo", 8, 3, 0.8,
-                new int[]{R.drawable.dorm_photo_2, R.drawable.dorm_photo_4, R.drawable.dorm_photo_6},
-                "Affordable bedspaces in a student-only dormitory. Bunk beds with personal lockers, shared "
-                        + "kitchen, and a common study lounge. Curfew is observed for everyone's safety.",
-                new String[]{"WiFi", "Water", "Study Area", "Laundry", "Kitchen", "24/7 Security"},
-                new String[]{"Curfew at 11:00 PM", "No overnight guests", "No cooking after 9:00 PM", "Lights out by midnight"},
-                "12 min", "15 min", "7 min");
-        b.setRoommates(5); b.setBeds(6); b.setBaths(2);
-        b.getNearbySpots().addAll(Arrays.asList(
-                new Dorm.Spot("LRT Quirino Station", "6 minutes walk (480 m)"),
-                new Dorm.Spot("Robinsons Place Manila", "9 minutes walk (700 m)"),
-                new Dorm.Spot("Mang Inasal Malate", "3 minutes walk (200 m)")));
-        b.setContact("Mang Rodel", "09281234567", "casaverde.dorm@example.com");
-        b.setInquiries(12);
-
-        Dorm c = base("dorm_3", "Archer's Place Shared Room", "Agno St., Taft, Manila",
-                Dorm.TYPE_SHARED, 6500, 6500, 2, "10 - 12 mo", 4, 2, 0.3,
-                new int[]{R.drawable.dorm_photo_4, R.drawable.dorm_photo_3, R.drawable.dorm_photo_2},
-                "Shared room for two with separate beds, personal desks, and an aircon. A quiet, study-friendly "
-                        + "building a short walk from the university gate.",
-                new String[]{"WiFi", "Aircon", "Water", "Study Area", "Laundry"},
-                new String[]{"No pets", "No smoking", "Visitors in the lobby only", "Respect quiet hours"},
-                "4 min", "6 min", "3 min");
-        c.setRoommates(1); c.setBeds(2); c.setBaths(1);
-        c.getNearbySpots().addAll(Arrays.asList(
-                new Dorm.Spot("LRT Vito Cruz Station", "5 minutes walk (400 m)"),
-                new Dorm.Spot("7-Eleven Agno", "1 minute walk (50 m)"),
-                new Dorm.Spot("Coffee Project Taft", "3 minutes walk (240 m)")));
-        c.setContact("Ana Villanueva", "09191234567", "archers.place@example.com");
-        c.setInquiries(4);
-
-        Dorm d = base("dorm_4", "Hillcrest Residences Studio", "Pablo Ocampo St., Malate, Manila",
-                Dorm.TYPE_SOLO, 11800, 23600, 2, "12 mo", 1, 1, 1.2,
-                new int[]{R.drawable.dorm_photo_6, R.drawable.dorm_photo_7, R.drawable.dorm_photo_1},
-                "Modern studio condo with a kitchenette, balcony, and building amenities. Great for students "
-                        + "or interns who prefer full privacy.",
-                new String[]{"WiFi", "Aircon", "Water", "Kitchen", "Gym", "Parking", "Elevator", "24/7 Security"},
-                new String[]{"No parties", "No smoking inside", "Max 2 occupants", "Pets not allowed"},
-                "18 min", "12 min", "6 min");
-        d.setRoommates(0); d.setBeds(1); d.setBaths(1);
-        d.getNearbySpots().addAll(Arrays.asList(
-                new Dorm.Spot("LRT Pedro Gil Station", "5 minutes walk (400 m)"),
-                new Dorm.Spot("Robinsons Place Manila", "7 minutes walk (550 m)")));
-        d.setContact("Hillcrest Leasing", "09351234567", "leasing.hillcrest@example.com");
-        d.setInquiries(9);
-
-        Dorm e = base("dorm_5", "Malate Garden Suites", "Mabini St., Malate, Manila",
-                Dorm.TYPE_SHARED, 5200, 5200, 1, "6 mo", 6, 3, 1.5,
-                new int[]{R.drawable.dorm_photo_5, R.drawable.dorm_photo_4},
-                "Cozy shared rooms in a renovated apartment building with a rooftop garden. Friendly caretaker "
-                        + "on site, and jeepney routes just outside.",
-                new String[]{"WiFi", "Water", "Kitchen", "Laundry", "Aircon"},
-                new String[]{"Quiet hours 10 PM - 6 AM", "Visitors until 8:00 PM", "Clean as you go"},
-                "22 min", "15 min", "9 min");
-        e.setRoommates(3); e.setBeds(4); e.setBaths(2);
-        e.getNearbySpots().addAll(Arrays.asList(
-                new Dorm.Spot("Jeepney stop (Mabini)", "1 minute walk (40 m)"),
-                new Dorm.Spot("Mercury Drug", "2 minutes walk (150 m)")));
-        e.setContact("Lola Cora", "09451234567", "malategarden@example.com");
-        e.setInquiries(3);
-
-        Dorm f = base("dorm_6", "Pioneer Student Lodge", "Leon Guinto St., Malate, Manila",
-                Dorm.TYPE_BEDSPACE, 3500, 3500, 1, "6 - 12 mo", 12, 5, 0.9,
-                new int[]{R.drawable.dorm_photo_2, R.drawable.dorm_photo_6},
-                "Budget-friendly bedspaces with free WiFi and a study hall open 24 hours. Separate floors for "
-                        + "male and female residents.",
-                new String[]{"WiFi", "Water", "Study Area", "24/7 Security", "Laundry"},
-                new String[]{"Separate floors by gender", "Curfew at 11:30 PM", "No cooking in rooms"},
-                "14 min", "10 min", "5 min");
-        f.setRoommates(7); f.setBeds(8); f.setBaths(3);
-        f.getNearbySpots().addAll(Arrays.asList(
-                new Dorm.Spot("LRT Vito Cruz Station", "9 minutes walk (700 m)"),
-                new Dorm.Spot("Ayala Malls Manila Bay", "12 minutes walk (950 m)")));
-        f.setContact("Pioneer Admin Office", "09561234567", "pioneer.lodge@example.com");
-        f.setInquiries(15);
-
-        dorms.addAll(Arrays.asList(a, b, c, d, e, f));
-    }
-
-    private Dorm base(String id, String name, String address, String type, int price, int deposit,
-                      int advance, String lease, int total, int available, double km,
-                      int[] photos, String description, String[] amenities, String[] rules,
-                      String walk, String transit, String drive) {
-        Dorm d = new Dorm();
-        d.setId(id);
-        d.setName(name);
-        d.setAddress(address);
-        d.setRoomType(type);
-        d.setPrice(price);
-        d.setDeposit(deposit);
-        d.setAdvanceMonths(advance);
-        d.setLease(lease);
-        d.setTotalSlots(total);
-        d.setAvailableSlots(available);
-        d.setDistanceKm(km);
-        d.setDescription(description);
-        for (int p : photos) d.getPhotos().add(p);
-        d.getAmenities().addAll(Arrays.asList(amenities));
-        d.getHouseRules().addAll(Arrays.asList(rules));
-        d.setWalkTime(walk);
-        d.setTransitTime(transit);
-        d.setDriveTime(drive);
+        DormGeoService.Campus campus = DormGeoService.campusNow(app);
+        if (d.hasLocation()) {
+            d.setDistance(GeoUtils.distanceMeters(campus.lat, campus.lng, d.getLatitude(), d.getLongitude()) / 1000.0, "to campus");
+            for (Map.Entry<GeoUtils.Mode, Dorm.Commute> e : geoDao.listCommutes(dormId, campus.key, Long.MAX_VALUE / 2).entrySet()) {
+                if (e.getValue().durationSec > 0) d.setCommute(e.getKey(), e.getValue());
+            }
+        }
         return d;
+    }
+
+    public void setSaved(long userId, long dormId, boolean saved) {
+        if (userId <= 0) return;
+        if (saved) savedDao.saveDorm(userId, dormId);
+        else savedDao.unsaveDorm(userId, dormId);
+    }
+
+    /** Records that a student tapped Call / Email on a listing, so the owner can see who is interested. */
+    public void logInquiry(long dormId, long userId, String channel) {
+        if (userId <= 0) return;
+        inquiryDao.addInquiry(dormId, userId, channel);
+    }
+
+    // ================================ owner side =======================================
+
+    public List<Dorm> listByOwner(long ownerId) {
+        List<Dorm> out = new ArrayList<>();
+        try (Cursor c = dormDao.listByOwner(ownerId)) {
+            while (c.moveToNext()) out.add(fromRow(c));
+        }
+        attachCoverPhotos(out);
+        for (Dorm d : out) d.setInquiries(inquiryDao.countForDorm(d.getId()));
+        return out;
+    }
+
+    /** Creates the listing (photos, amenities, rules in the same transaction). Returns the new id. */
+    public long add(long ownerId, Dorm d) {
+        long id = dormDao.insertDorm(toValues(d, ownerId), d.getPhotoKeys(), d.getAmenities(), d.getHouseRules());
+        d.setId(id);
+        d.setOwnerId(ownerId);
+        return id;
+    }
+
+    /** Saves edits. False if the listing is not this owner's. Removed photo files are deleted from storage. */
+    public boolean update(long ownerId, Dorm d) {
+        double oldLat = Double.NaN, oldLng = Double.NaN;
+        try (Cursor c = dormDao.findById(d.getId())) {
+            if (c.moveToFirst()) {
+                int la = c.getColumnIndexOrThrow(DatabaseHelper.COL_LATITUDE);
+                int lo = c.getColumnIndexOrThrow(DatabaseHelper.COL_LONGITUDE);
+                if (!c.isNull(la) && !c.isNull(lo)) {
+                    oldLat = c.getDouble(la);
+                    oldLng = c.getDouble(lo);
+                }
+            }
+        }
+        List<String> oldPhotos = new ArrayList<>();
+        try (Cursor c = dormDao.listPhotos(d.getId())) {
+            while (c.moveToNext()) oldPhotos.add(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_IMAGE_KEY)));
+        }
+
+        boolean ok = dormDao.updateDorm(d.getId(), ownerId, toValues(d, ownerId),
+                d.getPhotoKeys(), d.getAmenities(), d.getHouseRules());
+        if (!ok) return false;
+
+        // The dorm moved: landmarks and commute times saved for the old spot are wrong now.
+        boolean moved = Double.compare(oldLat, d.getLatitude()) != 0 || Double.compare(oldLng, d.getLongitude()) != 0;
+        if (moved) geoDao.clearForDorm(d.getId());
+
+        for (String key : oldPhotos) {
+            if (!d.getPhotoKeys().contains(key)) DormImageStore.delete(app, key);
+        }
+        return true;
+    }
+
+    public boolean setStatus(long ownerId, long dormId, Dorm.Status status) {
+        return dormDao.updateAvailability(dormId, ownerId, statusToDb(status));
+    }
+
+    public boolean delete(long ownerId, long dormId) {
+        List<String> photos = new ArrayList<>();
+        try (Cursor c = dormDao.listPhotos(dormId)) {
+            while (c.moveToNext()) photos.add(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_IMAGE_KEY)));
+        }
+        boolean ok = dormDao.deleteDorm(dormId, ownerId);
+        if (ok) for (String key : photos) DormImageStore.delete(app, key);
+        return ok;
+    }
+
+    /** Who called / emailed about this listing, newest first. */
+    public List<Inquiry> listInquiries(long dormId) {
+        List<Inquiry> out = new ArrayList<>();
+        try (Cursor c = inquiryDao.listForDorm(dormId)) {
+            while (c.moveToNext()) {
+                String first = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_FIRST_NAME));
+                String last = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_LAST_NAME));
+                String name = ((first == null ? "" : first) + " " + (last == null ? "" : last)).trim();
+                out.add(new Inquiry(name.isEmpty() ? "A student" : name,
+                        c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_PHONE)),
+                        c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_CHANNEL)),
+                        c.getLong(c.getColumnIndexOrThrow(DatabaseHelper.COL_INITIATED_AT))));
+            }
+        }
+        return out;
+    }
+
+    // ================================ mapping ==========================================
+
+    static String statusToDb(Dorm.Status s) {
+        switch (s) {
+            case FULL: return "FULL";
+            case HIDDEN: return "HIDDEN";
+            default: return "OPEN";
+        }
+    }
+
+    private ContentValues toValues(Dorm d, long ownerId) {
+        ContentValues v = new ContentValues();
+        v.put(DatabaseHelper.COL_OWNER_ID, ownerId);
+        v.put(DatabaseHelper.COL_NAME, d.getName());
+        v.put(DatabaseHelper.COL_ADDRESS, d.getAddress());
+        v.put(DatabaseHelper.COL_DESCRIPTION, d.getDescription());
+        v.put(DatabaseHelper.COL_ROOM_TYPE, d.getRoomType());
+        v.put(DatabaseHelper.COL_MONTHLY_PRICE, d.getPrice());
+        v.put(DatabaseHelper.COL_DEPOSIT, d.getDeposit());
+        v.put(DatabaseHelper.COL_ADVANCE_MONTHS, d.getAdvanceMonths());
+        v.put(DatabaseHelper.COL_LEASE_TERM, d.getLease());
+        v.put(DatabaseHelper.COL_TOTAL_SLOTS, d.getTotalSlots());
+        v.put(DatabaseHelper.COL_AVAILABLE_SLOTS, d.getAvailableSlots());
+        v.put(DatabaseHelper.COL_ROOMMATE_COUNT, d.getRoommates());
+        v.put(DatabaseHelper.COL_BED_COUNT, d.getBeds());
+        v.put(DatabaseHelper.COL_BATH_COUNT, d.getBaths());
+        v.put(DatabaseHelper.COL_AVAILABILITY_OVERRIDE, statusToDb(d.getStatus()));
+        if (d.hasLocation()) {
+            v.put(DatabaseHelper.COL_LATITUDE, d.getLatitude());
+            v.put(DatabaseHelper.COL_LONGITUDE, d.getLongitude());
+        } else {
+            v.putNull(DatabaseHelper.COL_LATITUDE);
+            v.putNull(DatabaseHelper.COL_LONGITUDE);
+        }
+        v.put(DatabaseHelper.COL_PLACE_ID, d.getPlaceId());
+        v.put(DatabaseHelper.COL_CONTACT_NAME, d.getContactName());
+        v.put(DatabaseHelper.COL_CONTACT_PHONE, d.getContactPhone());
+        v.put(DatabaseHelper.COL_CONTACT_EMAIL, d.getContactEmail());
+        return v;
+    }
+
+    private static Dorm fromRow(Cursor c) {
+        Dorm d = new Dorm();
+        d.setId(c.getLong(c.getColumnIndexOrThrow(DatabaseHelper.COL_ID)));
+        d.setOwnerId(c.getLong(c.getColumnIndexOrThrow(DatabaseHelper.COL_OWNER_ID)));
+        d.setName(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_NAME)));
+        d.setAddress(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_ADDRESS)));
+        d.setDescription(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_DESCRIPTION)));
+        d.setRoomType(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_ROOM_TYPE)));
+        d.setPrice(c.getInt(c.getColumnIndexOrThrow(DatabaseHelper.COL_MONTHLY_PRICE)));
+        d.setDeposit(c.getInt(c.getColumnIndexOrThrow(DatabaseHelper.COL_DEPOSIT)));
+        d.setAdvanceMonths(c.getInt(c.getColumnIndexOrThrow(DatabaseHelper.COL_ADVANCE_MONTHS)));
+        d.setLease(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_LEASE_TERM)));
+        d.setTotalSlots(c.getInt(c.getColumnIndexOrThrow(DatabaseHelper.COL_TOTAL_SLOTS)));
+        d.setAvailableSlots(c.getInt(c.getColumnIndexOrThrow(DatabaseHelper.COL_AVAILABLE_SLOTS)));
+        int rc = c.getColumnIndexOrThrow(DatabaseHelper.COL_ROOMMATE_COUNT);
+        d.setRoommates(c.isNull(rc) ? 0 : c.getInt(rc));
+        d.setBeds(c.getInt(c.getColumnIndexOrThrow(DatabaseHelper.COL_BED_COUNT)));
+        d.setBaths(c.getInt(c.getColumnIndexOrThrow(DatabaseHelper.COL_BATH_COUNT)));
+
+        int la = c.getColumnIndexOrThrow(DatabaseHelper.COL_LATITUDE);
+        int lo = c.getColumnIndexOrThrow(DatabaseHelper.COL_LONGITUDE);
+        if (!c.isNull(la) && !c.isNull(lo)) d.setLocation(c.getDouble(la), c.getDouble(lo));
+        d.setPlaceId(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_PLACE_ID)));
+        d.setContact(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_CONTACT_NAME)),
+                c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_CONTACT_PHONE)),
+                c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_CONTACT_EMAIL)));
+
+        String override = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_AVAILABILITY_OVERRIDE));
+        if ("HIDDEN".equals(override)) d.setStatus(Dorm.Status.HIDDEN);
+        else if ("FULL".equals(override) || d.getAvailableSlots() <= 0) d.setStatus(Dorm.Status.FULL);
+        else d.setStatus(Dorm.Status.ACTIVE);
+        return d;
+    }
+
+    private void attachCoverPhotos(List<Dorm> dorms) {
+        if (dorms.isEmpty()) return;
+        Map<Long, Dorm> byId = new HashMap<>();
+        for (Dorm d : dorms) byId.put(d.getId(), d);
+        try (Cursor c = dormDao.listCoverPhotos(byId.keySet())) {
+            while (c.moveToNext()) {
+                Dorm d = byId.get(c.getLong(c.getColumnIndexOrThrow(DatabaseHelper.COL_DORM_ID)));
+                if (d != null) d.getPhotoKeys().add(c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_IMAGE_KEY)));
+            }
+        }
+    }
+
+    private void attachSaved(List<Dorm> dorms, long userId) {
+        if (userId <= 0 || dorms.isEmpty()) return;
+        Set<Long> saved = new HashSet<>();
+        try (Cursor c = savedDao.listSavedIds(userId)) {
+            while (c.moveToNext()) saved.add(c.getLong(0));
+        }
+        for (Dorm d : dorms) d.setSaved(saved.contains(d.getId()));
+    }
+
+    /** If the owner left the contact fields empty, show the owner's own name / phone instead. */
+    private void fillContactFromOwner(Dorm d) {
+        if (!d.getContactName().isEmpty() && !d.getContactPhone().isEmpty()) return;
+        try (Cursor c = new UsersDao(app).findById(d.getOwnerId())) {
+            if (!c.moveToFirst()) return;
+            String first = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_FIRST_NAME));
+            String last = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_LAST_NAME));
+            String phone = c.getString(c.getColumnIndexOrThrow(DatabaseHelper.COL_PHONE));
+            String name = ((first == null ? "" : first) + " " + (last == null ? "" : last)).trim();
+            d.setContact(d.getContactName().isEmpty() ? name : d.getContactName(),
+                    d.getContactPhone().isEmpty() ? (phone == null ? "" : phone) : d.getContactPhone(),
+                    d.getContactEmail());
+        }
     }
 }

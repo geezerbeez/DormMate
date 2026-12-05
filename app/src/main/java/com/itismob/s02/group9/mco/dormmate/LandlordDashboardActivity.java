@@ -17,12 +17,18 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.firebase.auth.FirebaseAuth;
 
+import java.text.DateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 
-/** Dorm-owner home: Manage Dormitory Listings (view, edit, hide, mark full, delete, add). */
+/** Dorm-owner home: Manage Dormitory Listings (view, edit, hide, mark full, delete, add) - saved in SQLite. */
 public class LandlordDashboardActivity extends AppCompatActivity implements LandlordListingAdapter.Actions {
+
+    private DormRepository repo;
+    private long ownerId;
 
     private LandlordListingAdapter adapter;
     private RecyclerView recycler;
@@ -41,6 +47,21 @@ public class LandlordDashboardActivity extends AppCompatActivity implements Land
             return insets;
         });
 
+        // Only a logged-in dorm owner may be here. LogIn passes USER_ID; Session covers every other way in.
+        long fromIntent = getIntent().getLongExtra("USER_ID", -1);
+        ownerId = fromIntent > 0 ? fromIntent : Session.userId(this);
+        if (ownerId <= 0) {                       // nobody logged in
+            Toast.makeText(this, "Please log in with a dorm-owner account.", Toast.LENGTH_LONG).show();
+            logOut();
+            return;
+        }
+        if (!Session.isLandlord(this)) {          // logged in, but as a student - just leave
+            Toast.makeText(this, "This page is for dorm owners.", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        repo = DormRepository.get(this);
+
         recycler = findViewById(R.id.listingRecycler);
         emptyState = findViewById(R.id.emptyState);
         statusChipGroup = findViewById(R.id.statusChipGroup);
@@ -58,17 +79,26 @@ public class LandlordDashboardActivity extends AppCompatActivity implements Land
         fab.setOnClickListener(v ->
                 startActivity(new Intent(this, LandlordAddEditListingActivity.class)));
 
-        findViewById(R.id.exitBtn).setOnClickListener(v -> finish());
+        findViewById(R.id.exitBtn).setOnClickListener(v -> logOut());
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refresh(); // pick up anything added/edited on the form screen
+        if (repo != null) refresh(); // pick up anything added/edited on the form screen
+    }
+
+    private void logOut() {
+        FirebaseAuth.getInstance().signOut();
+        Session.clear();
+        Intent i = new Intent(this, LogIn.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+        finish();
     }
 
     private void refresh() {
-        List<Dorm> all = DormRepository.getInstance().getAll();
+        List<Dorm> all = repo.listByOwner(ownerId);
 
         // Summary numbers
         int slots = 0, inquiries = 0;
@@ -100,6 +130,7 @@ public class LandlordDashboardActivity extends AppCompatActivity implements Land
     public void onPreview(Dorm dorm) {
         Intent i = new Intent(this, DormDetailsActivity.class);
         i.putExtra(DormDetailsActivity.EXTRA_DORM_ID, dorm.getId());
+        i.putExtra(DormDetailsActivity.EXTRA_PREVIEW, true);
         startActivity(i);
     }
 
@@ -112,25 +143,21 @@ public class LandlordDashboardActivity extends AppCompatActivity implements Land
 
     @Override
     public void onToggleVisibility(Dorm dorm) {
-        if (dorm.getStatus() == Dorm.Status.HIDDEN) {
-            dorm.setStatus(dorm.getAvailableSlots() > 0 ? Dorm.Status.ACTIVE : Dorm.Status.FULL);
-            Toast.makeText(this, "Listing is now visible to students", Toast.LENGTH_SHORT).show();
-        } else {
-            dorm.setStatus(Dorm.Status.HIDDEN);
-            Toast.makeText(this, "Listing hidden from Explore", Toast.LENGTH_SHORT).show();
+        boolean wasHidden = dorm.getStatus() == Dorm.Status.HIDDEN;
+        // Showing again: back to Active, or Full if there are no free slots.
+        Dorm.Status next = !wasHidden ? Dorm.Status.HIDDEN
+                : (dorm.getAvailableSlots() > 0 ? Dorm.Status.ACTIVE : Dorm.Status.FULL);
+        if (repo.setStatus(ownerId, dorm.getId(), next)) {
+            Toast.makeText(this, wasHidden ? "Listing is now visible to students" : "Listing hidden from Explore",
+                    Toast.LENGTH_SHORT).show();
         }
         refresh();
     }
 
     @Override
     public void onToggleFull(Dorm dorm) {
-        if (dorm.getStatus() == Dorm.Status.FULL) {
-            dorm.setStatus(Dorm.Status.ACTIVE);
-            if (dorm.getAvailableSlots() == 0) dorm.setAvailableSlots(1);
-        } else {
-            dorm.setStatus(Dorm.Status.FULL);
-            dorm.setAvailableSlots(0);
-        }
+        Dorm.Status next = dorm.getStatus() == Dorm.Status.FULL ? Dorm.Status.ACTIVE : Dorm.Status.FULL;
+        repo.setStatus(ownerId, dorm.getId(), next);
         refresh();
     }
 
@@ -140,11 +167,31 @@ public class LandlordDashboardActivity extends AppCompatActivity implements Land
                 .setTitle("Delete listing?")
                 .setMessage("\"" + dorm.getName() + "\" will be removed permanently.")
                 .setPositiveButton("Delete", (d, w) -> {
-                    DormRepository.getInstance().delete(dorm);
-                    Toast.makeText(this, "Listing deleted", Toast.LENGTH_SHORT).show();
+                    if (repo.delete(ownerId, dorm.getId())) {
+                        Toast.makeText(this, "Listing deleted", Toast.LENGTH_SHORT).show();
+                    }
                     refresh();
                 })
                 .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    @Override
+    public void onShowInquiries(Dorm dorm) {
+        List<DormRepository.Inquiry> list = repo.listInquiries(dorm.getId());
+        StringBuilder sb = new StringBuilder();
+        DateFormat fmt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT);
+        for (DormRepository.Inquiry q : list) {
+            sb.append(q.studentName).append(" \u2014 ")
+                    .append(InquiryDao.CALL.equals(q.channel) ? "called" : "emailed").append("\n")
+                    .append(fmt.format(new Date(q.timeMs)));
+            if (q.studentPhone != null && !q.studentPhone.isEmpty()) sb.append(" \u00B7 ").append(q.studentPhone);
+            sb.append("\n\n");
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Inquiries \u2013 " + dorm.getName())
+                .setMessage(list.isEmpty() ? "No one has contacted you about this listing yet." : sb.toString().trim())
+                .setPositiveButton("Close", null)
                 .show();
     }
 }

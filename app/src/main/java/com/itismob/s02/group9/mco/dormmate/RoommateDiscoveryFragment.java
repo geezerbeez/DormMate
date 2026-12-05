@@ -11,6 +11,7 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -40,6 +41,15 @@ public class RoommateDiscoveryFragment extends Fragment {
     private List<Roommate> roommates;      // currently shown (filtered)
     private RoommateFilter filter = new RoommateFilter();
     private int currentIndex = 0;
+
+    private RoommateRepository repository;
+    private RoommateDao roommateDao;
+    private long currentUserId;
+    private boolean reviewingPassed = false;   // true while the deck is made of profiles the student passed on
+    private MaterialButton reviewPassedBtn;
+
+    // TEMPORARY: adds sample students so there is someone to swipe on. Set to false once real accounts exist.
+    private static final boolean SEED_DEMO_ROOMMATES = true;
 
     private float downX;
     private float downY;
@@ -75,11 +85,30 @@ public class RoommateDiscoveryFragment extends Fragment {
         roommateCompatibility = view.findViewById(R.id.roommateCompatibility);
         roommateTags = view.findViewById(R.id.roommateTags);
 
-        // Sample student users
-        allRoommates = RoommateDataHelper.getRoommates();
-        roommates = new ArrayList<>(allRoommates);
+        reviewPassedBtn = view.findViewById(R.id.reviewPassedBtn);
+        reviewPassedBtn.setOnClickListener(v -> startReviewingPassed());
 
-        displayCurrentRoommate();
+        repository = new RoommateRepository(requireContext());
+        roommateDao = new RoommateDao(requireContext());
+        currentUserId = new StudentProfileDao(requireContext()).currentUserId();
+
+        if (currentUserId == StudentProfileDao.NO_USER) {
+            // Not signed in, or the account has no local profile: show nothing rather than someone else's feed.
+            Toast.makeText(requireContext(),
+                    "We couldn't find your account. Please log in again.", Toast.LENGTH_LONG).show();
+            allRoommates = new ArrayList<>();
+        } else {
+            // For testing Roommate Matching, register users and set up their profile
+            // on local storage to simulate the app's matching feature
+            if (SEED_DEMO_ROOMMATES) RoommateDemoData.ensure(requireContext(), currentUserId);
+
+            // Students not liked or passed yet, best match first. The filter starts from the roommate
+            // gender and age range saved in the student's profile.
+            allRoommates = repository.loadDeck(currentUserId);
+            filter = repository.preferenceFilter(currentUserId);
+        }
+        roommates = new ArrayList<>();
+        applyFilter();
 
         xBtn.setOnClickListener(v -> passRoommate());
         likeBtn.setOnClickListener(v -> likeRoommate());
@@ -147,11 +176,6 @@ public class RoommateDiscoveryFragment extends Fragment {
             }
             return true;
         });
-
-        RoommateMatchManager.resetLikes();
-
-        // Simulate user_002 already liking user_001
-        RoommateMatchManager.simulateLike("user_002", "user_001");
     }
 
     private void applyFilter() {
@@ -178,21 +202,23 @@ public class RoommateDiscoveryFragment extends Fragment {
 
         Roommate roommate = roommates.get(currentIndex);
 
-        roommateImage.setImageResource(roommate.photoRes);
+        ProfilePhotos.show(roommateImage, roommate.coverKey);
         roommateNameAge.setText(roommate.name + ", " + roommate.age);
-        roommateCourse.setText(roommate.course + " • " + roommate.year);
-        roommateLocation.setText("Budget " + roommate.budgetLabel());
+        roommateCourse.setText(roommate.courseLabel());
+        roommateLocation.setText(roommate.hasBudget()
+                ? "Budget " + roommate.budgetLabel() : "Budget not set");
         roommateCompatibility.setText(roommate.compatibilityLabel());
 
         roommateTags.removeAllViews();
-        for (String tag : roommate.tags) {
+        for (String tag : roommate.interests) {
             Chip chip = (Chip) getLayoutInflater()
                     .inflate(R.layout.item_tag_chip, roommateTags, false);
             chip.setText(tag);
             roommateTags.addView(chip);
         }
 
-        nearProfiles.setText((roommates.size() - currentIndex) + " compatible profiles for you");
+        nearProfiles.setText((roommates.size() - currentIndex)
+                + (reviewingPassed ? " passed profiles to review" : " compatible profiles for you"));
 
         // Reset card position
         roommateProfile.setTranslationX(0);
@@ -211,28 +237,32 @@ public class RoommateDiscoveryFragment extends Fragment {
     }
 
     private void passRoommate() {
+        if (currentIndex >= roommates.size() || isAnimating) return;
+
+        roommateDao.passStudent(currentUserId, Long.parseLong(roommates.get(currentIndex).id));
         animateSwipe(-1);
     }
+
 
     private void likeRoommate() {
         if (currentIndex >= roommates.size() || isAnimating) return;
 
         Roommate roommate = roommates.get(currentIndex);
 
-        String currentUserId = "user_001"; // Replace with logged-in user ID
-        String targetUserId = roommate.id;
+        long targetId = Long.parseLong(roommate.id);
 
-        boolean isMatch = RoommateMatchManager.likeUser(
-                currentUserId,
-                targetUserId
-        );
+        boolean isMatch = roommateDao.likeStudent(currentUserId, targetId);
 
         if (isMatch) {
+            ChatDao chatDao = new ChatDao(requireContext());
+            chatDao.getOrCreateConversation(currentUserId, targetId);
+
             showMatchDialog(roommate);
         }
 
         animateSwipe(1);
     }
+
 
     private void animateSwipe(int direction) {
         if (isAnimating || currentIndex >= roommates.size()) return;
@@ -285,7 +315,9 @@ public class RoommateDiscoveryFragment extends Fragment {
 
         MaterialButton messageBtn = dialogView.findViewById(R.id.messageMatchBtn);
 
-        otherImage.setImageResource(roommate.photoRes);
+        StudentProfile me = new StudentProfileDao(requireContext()).getProfile((int) currentUserId);
+        ProfilePhotos.show(myImage, me == null ? null : me.getCoverKey());
+        ProfilePhotos.show(otherImage, roommate.coverKey);
 
         matchMessage.setText(
                 "You and " + roommate.name + " liked each other!"
@@ -329,8 +361,20 @@ public class RoommateDiscoveryFragment extends Fragment {
         xBtn.setAlpha(0.4f);
         likeBtn.setAlpha(0.4f);
 
-        nearProfiles.setText(roommates.isEmpty()
+        nearProfiles.setText(roommates.isEmpty() && !allRoommates.isEmpty()
                 ? "No roommates match your filters"
                 : "No more compatible profiles");
+
+        boolean finishedDeck = !roommates.isEmpty() || allRoommates.isEmpty();
+        reviewPassedBtn.setVisibility(
+                finishedDeck && repository.hasPassed(currentUserId) ? View.VISIBLE : View.GONE);
+    }
+
+    private void startReviewingPassed() {
+        if (isAnimating) return;
+
+        reviewingPassed = true;
+        allRoommates = repository.loadPassed(currentUserId);
+        applyFilter();
     }
 }

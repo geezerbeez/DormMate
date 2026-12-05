@@ -17,13 +17,13 @@
         android:paddingTop="16dp"
         android:paddingStart="16dp"
         android:paddingEnd="16dp">
-    
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical">
-    
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -31,7 +31,7 @@
                 android:textStyle="bold"
                 android:textSize="24sp"
                 android:paddingTop="8dp"/>
-    
+
             <TextView
                 android:id="@+id/nearProfiles"
                 android:layout_width="wrap_content"
@@ -39,7 +39,7 @@
                 android:text="12 compatible profiles for you"
                 android:textColor="@color/darkGrey"
                 android:textSize="14sp"/>
-    
+
         </LinearLayout>
 
         <ImageButton
@@ -54,7 +54,7 @@
             android:elevation="4dp"
             android:contentDescription="Filter profiles"
             app:tint="@color/darkGrey"/>
-    
+
     </LinearLayout>
 
     <FrameLayout
@@ -215,6 +215,16 @@
                 android:textColor="@color/darkGrey"
                 android:gravity="center"
                 android:layout_marginTop="12dp"/>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/reviewPassedBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Review passed profiles"
+                android:textColor="@color/white"
+                app:backgroundTint="@color/orange"
+                android:visibility="gone"/>
 
         </LinearLayout>
 

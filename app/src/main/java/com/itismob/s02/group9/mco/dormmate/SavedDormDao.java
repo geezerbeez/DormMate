@@ -49,4 +49,11 @@ public class SavedDormDao {
                 + "ORDER BY d.name";
         return db.rawQuery(sql, new String[]{String.valueOf(userId)});
     }
+
+    // Just the dorm ids this user saved (used to put the filled heart on Explore cards).
+    public Cursor listSavedIds(long userId) {
+        SQLiteDatabase db = helper.getReadableDatabase();
+        return db.rawQuery("SELECT dorm_id FROM saved_dorms WHERE user_id = ?",
+                new String[]{String.valueOf(userId)});
+    }
 }
