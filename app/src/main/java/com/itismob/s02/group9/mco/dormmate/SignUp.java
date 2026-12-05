@@ -22,6 +22,11 @@ import java.util.TimeZone;
 
 public class SignUp extends AppCompatActivity {
 
+    // true when an existing Firebase account has no local profile (see LogIn)
+    public static final String EXTRA_RECOVERY = "recovery";
+    private boolean recovery;
+    private boolean continued;
+
     private Button btnContinue;
     private ImageButton btnBack;
     private EditText etFirstName, etLastName, etDay, etYear;
@@ -49,6 +54,22 @@ public class SignUp extends AppCompatActivity {
         this.tvIncorrectDOB = findViewById(R.id.tvIncorrectDOB);
         this.btnBack = findViewById(R.id.btnBack);
         btnBack.setOnClickListener(v -> finish());
+
+        recovery = getIntent().getBooleanExtra(EXTRA_RECOVERY, false);
+        if (recovery) {
+            com.google.firebase.auth.FirebaseUser fu =
+                    com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+            if (fu != null && fu.getDisplayName() != null) {
+                String name = fu.getDisplayName().trim();
+                int space = name.lastIndexOf(' ');
+                if (space > 0) {
+                    etFirstName.setText(name.substring(0, space));
+                    etLastName.setText(name.substring(space + 1));
+                } else {
+                    etFirstName.setText(name);
+                }
+            }
+        }
 
         btnContinue.setOnClickListener(v -> {
             String firstName = etFirstName.getText().toString().trim();
@@ -99,7 +120,10 @@ public class SignUp extends AppCompatActivity {
             SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
             format.setTimeZone(manila);
 
-            Intent intent = new Intent(SignUp.this, SignUpEmail.class);
+            // Recovery skips the email step: the Firebase account already exists.
+            Intent intent = new Intent(SignUp.this, recovery ? SignUp3.class : SignUpEmail.class);
+            intent.putExtra(EXTRA_RECOVERY, recovery);
+            continued = true;
             intent.putExtra(DatabaseHelper.COL_FIRST_NAME, firstName);
             intent.putExtra(DatabaseHelper.COL_LAST_NAME, lastName);
             intent.putExtra(DatabaseHelper.COL_BIRTH_DATE, format.format(birthDate.getTime()));
@@ -110,5 +134,12 @@ public class SignUp extends AppCompatActivity {
 
     }
 
-
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // Backed out of recovery: don't leave a half-restored Firebase session behind.
+        if (recovery && !continued && isFinishing()) {
+            com.google.firebase.auth.FirebaseAuth.getInstance().signOut();
+        }
+    }
 }

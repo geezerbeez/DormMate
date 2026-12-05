@@ -78,9 +78,6 @@ public class LogIn extends AppCompatActivity {
         });
 
         mAuth = FirebaseAuth.getInstance();
-
-        // Demo data (6 sample dorms + a demo dorm-owner account). Does nothing once the database has listings.
-        DormSeeder.seedIfNeeded(getApplicationContext());
         usersDao = new UsersDao(this);
 
         loginEmailEtv = findViewById(R.id.loginEmailEtv);
@@ -343,8 +340,9 @@ public class LogIn extends AppCompatActivity {
         try (Cursor cursor = usersDao.findByFirebaseUid(firebaseUid)) {
 
             if (!cursor.moveToFirst()) {
-                toast("No local account found. Please contact support or register first.");
-                mAuth.signOut();
+                // Signed in with Firebase, but this device has no local profile (e.g. app data was cleared).
+                // Keep the Firebase session and rebuild the profile instead of signing them out.
+                showMissingProfileDialog();
                 return;
             }
 
@@ -404,6 +402,22 @@ public class LogIn extends AppCompatActivity {
             toast("Unable to retrieve your account information.");
 
         }
+    }
+
+    private void showMissingProfileDialog() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Let's rebuild your profile")
+                .setMessage("You're signed in, but your DormMate profile isn't saved on this device "
+                        + "(this happens after clearing the app's data). "
+                        + "You won't need to sign up again. Just fill in your details.")
+                .setCancelable(false)
+                .setNegativeButton("Cancel", (d, w) -> mAuth.signOut())
+                .setPositiveButton("Continue", (d, w) -> {
+                    Intent intent = new Intent(LogIn.this, SignUp.class);
+                    intent.putExtra(SignUp.EXTRA_RECOVERY, true);
+                    startActivity(intent);
+                })
+                .show();
     }
 
     private void showAuthError(Exception e) {
